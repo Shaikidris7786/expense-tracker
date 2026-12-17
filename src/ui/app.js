@@ -84,6 +84,15 @@ function boot() {
   state = loadState(localStorage);
   window.addEventListener('hashchange', render);
   render();
+  registerOffline();
+}
+
+// Offline support is a bonus: no failure here may ever break the app.
+function registerOffline() {
+  try {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+    navigator.storage?.persist?.()?.catch?.(() => {});
+  } catch { /* ignore */ }
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
