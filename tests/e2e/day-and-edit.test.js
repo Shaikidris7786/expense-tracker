@@ -2,6 +2,7 @@ import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { startServer } from './server.js';
+import { todayISO, monthOf, formatMonthHeading } from '../../src/dates.js';
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
@@ -71,9 +72,12 @@ describe('day view, edit and delete', () => {
 
   test('invalid day and unknown edit id fall back to current month', async () => {
     const { context, page } = await open(ENTRIES, CATS, '#/day/2026-02-31');
-    await tid(page, 'month-title').waitFor({ timeout: 3000 });
+    const current = formatMonthHeading(monthOf(todayISO()));
+    await expectText(page, 'month-title', current);
+    await page.goto(server.url + '#/month/2025-01');
+    await expectText(page, 'month-title', 'January 2025');
     await page.goto(server.url + '#/edit/nope');
-    await expectText(page, 'month-title', 'December 2026');
+    await expectText(page, 'month-title', current);
     await context.close();
   });
 
