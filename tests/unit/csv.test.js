@@ -105,3 +105,10 @@ test('empty text gives one header error', () => {
   assert.deepEqual(r.rows, []);
   assert.equal(r.errors.length, 1);
 });
+
+test('unterminated quote reports an error at its start line and drops only that record', () => {
+  const text = `${H}\n2026-12-01,spend,Food,5,no,ok\n2026-12-02,spend,Food,10,no,"abc\n2026-12-03,spend,Food,20,no,x\n`;
+  const r = parseCSV(text);
+  assert.deepEqual(r.errors, [{ line: 3, reason: 'unterminated quote' }]);
+  assert.deepEqual(r.rows.map((x) => x.line), [2]);
+});

@@ -65,8 +65,10 @@ function tokenize(text) {
       cell += ch;
     }
   }
-  if (cell !== '' || cells.length > 0 || wasQuoted) endRecord();
-  return records;
+  let unterminated = null;
+  if (quoted) unterminated = startLine;
+  else if (cell !== '' || cells.length > 0 || wasQuoted) endRecord();
+  return { records, unterminated };
 }
 
 function parseAvoidable(raw) {
@@ -77,7 +79,7 @@ function parseAvoidable(raw) {
 }
 
 export function parseCSV(text) {
-  const records = tokenize(text);
+  const { records, unterminated } = tokenize(text);
   const rows = [];
   const errors = [];
   const [head, ...body] = records;
@@ -106,5 +108,6 @@ export function parseCSV(text) {
     if (reason) { errors.push({ line, reason }); continue; }
     rows.push({ line, date, kind, category, amount, avoidable: kind === 'spend' && avoidable, note });
   }
+  if (unterminated !== null) errors.push({ line: unterminated, reason: 'unterminated quote' });
   return { rows, errors };
 }
