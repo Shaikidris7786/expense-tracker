@@ -23,6 +23,7 @@ const ASSETS = [
   './src/ui/entry-row.js',
   './src/ui/html.js',
   './src/ui/jump.js',
+  './src/ui/khairat.js',
   './src/ui/month.js',
   './src/ui/settings.js',
   './src/ui/toast.js',

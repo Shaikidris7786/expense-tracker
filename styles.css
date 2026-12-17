@@ -140,3 +140,15 @@ button.link.danger-text { color: #ff3b30; }
 .card button.secondary { margin-top: 12px; }
 .nav-spacer { flex: none; width: 44px; }
 .form .field + .field { margin-top: 0; }
+
+.month-subline { margin: 0 4px 4px; color: var(--muted); font-size: 15px; }
+a.khairat-card { display: block; color: var(--text); text-decoration: none; padding-top: 10px; padding-bottom: 10px; min-height: 44px; }
+.khairat-card .help { margin: 0; }
+.kv { display: flex; justify-content: space-between; align-items: center; min-height: 44px; font-variant-numeric: tabular-nums; }
+.kv + .kv { border-top: 1px solid var(--line); }
+.fund-row { padding: 8px 0; min-height: 44px; }
+.fund-row + .fund-row { border-top: 1px solid var(--line); }
+.fund-fill { background: var(--saving-kind); }
+.fund-met { color: var(--green); font-weight: 700; }
+.khairat-month h2 { margin: 8px 0 0; }
+.khairat-month .kv { min-height: 44px; }

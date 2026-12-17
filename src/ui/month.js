@@ -1,5 +1,5 @@
 import { formatINR } from '../money.js';
-import { monthSummary } from '../summary.js';
+import { monthSummary, khairatHistory, fundProgress } from '../summary.js';
 import { shiftMonth, formatMonthHeading, formatDayHeading, todayISO, monthOf } from '../dates.js';
 import { escapeHtml } from './html.js';
 import { renderEntryRow } from './entry-row.js';
@@ -16,6 +16,23 @@ export function render(root, { state, params, navigate }) {
       <div class="cat-head"><span>${escapeHtml(c.category)}</span><span>${formatINR(c.amount)}</span></div>
       <div class="bar-track"><div class="bar-fill" style="width:${pct}%${c.amount > 0 ? ';min-width:4px' : ''}"></div></div></div>`;
   }).join('');
+  const kh = khairatHistory(state.entries, state.khairatExempt, ym);
+  const khairatCard = kh.months.length
+    ? `<a class="card khairat-card" href="#/khairat" data-testid="khairat-card">
+      <h2>Khairat fund</h2>
+      <div class="kv"><span>Set aside this month</span><span data-testid="khairat-month-setaside">${formatINR(s.khairatSetAside)}</span></div>
+      <div class="kv"><span>Given this month</span><span data-testid="khairat-month-given">${formatINR(s.khairatGiven)}</span></div>
+      <div class="kv"><span>Fund balance</span><strong class="${kh.balance < 0 ? 'neg' : ''}" data-testid="khairat-balance">${formatINR(kh.balance)}</strong></div></a>`
+    : `<a class="card khairat-card" href="#/khairat" data-testid="khairat-card"><h2>Khairat fund</h2><p class="help">1% of your earnings will build up here.</p></a>`;
+  const funds = fundProgress(state, ym);
+  const fundsCard = funds.length
+    ? `<div class="card funds-card" data-testid="funds-card"><h2>Savings funds</h2>${funds.map((f) => {
+      const pct = f.target > 0 ? Math.min(100, Math.round((f.savedThisMonth / f.target) * 100)) : 0;
+      return `<div class="fund-row" data-testid="fund-row" data-fund="${escapeHtml(f.name)}">
+        <div class="cat-head"><span>${escapeHtml(f.name)}</span><span>${f.target > 0 ? `${formatINR(f.savedThisMonth)} of ${formatINR(f.target)}` : formatINR(f.savedThisMonth)}${f.met ? ' <span class="fund-met" data-testid="fund-met" aria-label="Target met">✓</span>' : ''}</span></div>
+        ${f.target > 0 ? `<div class="bar-track"><div class="bar-fill fund-fill" style="width:${pct}%${f.savedThisMonth > 0 ? ';min-width:4px' : ''}"></div></div>` : ''}</div>`;
+    }).join('')}</div>`
+    : '';
   const days = s.days.map((d) => `<section class="day-group card" data-testid="day-group" data-date="${d.date}">
       <a class="day-head" href="#/day/${d.date}" data-testid="day-link"><span>${formatDayHeading(d.date)}</span>${d.summary.spent > 0 ? `<span>${formatINR(d.summary.spent)}</span>` : ''}</a>
       ${d.entries.map((e) => renderEntryRow(e)).join('')}</section>`).join('');
@@ -33,8 +50,11 @@ export function render(root, { state, params, navigate }) {
       <div class="tile"><span class="label">Invested</span><span class="value" data-testid="total-invested">${formatINR(s.invested)}</span></div>
       <div class="tile"><span class="label">Free</span><span class="value${freeClass}" data-testid="total-free">${free}</span></div>
     </div>
+    <p class="month-subline" data-testid="month-subline">Saved ${formatINR(s.saved)} · Khairat set aside ${formatINR(s.khairatSetAside)}</p>
     <p class="avoidable-line">Avoidable <strong data-testid="total-avoidable">${formatINR(s.avoidable)}</strong></p>
     ${bars ? `<div class="card cats">${bars}</div>` : ''}
+    ${khairatCard}
+    ${fundsCard}
     ${days || '<div class="card empty" data-testid="empty-month">No entries this month yet. Tap Add to add one.</div>'}
     <a class="add-bar" href="#/add?date=${encodeURIComponent(todayForAdd(ym))}" data-testid="add-button" aria-label="Add entry">Add</a>
   </section>`;
