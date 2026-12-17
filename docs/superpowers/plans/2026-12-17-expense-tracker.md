@@ -346,11 +346,11 @@ All operations are pure (they never mutate the state they are given).
 
 **Interfaces:**
 - Consumes: `daySummary`, `shiftDay`, `formatDayHeading`, `updateEntry`, `deleteEntry`, the testids.
-- Produces: the day view (`day-title`, `day-prev`, `day-next`, three day totals, `entry-row`s, and an "Add for this day" button linking to `#/add?date=<iso>`). The form in edit mode is prefilled, has a `form-delete` button guarded by `confirm('Delete this entry?')`, and saves via `updateEntry`.
+- Produces: the day view (`day-title`, `day-prev`, `day-next`, a `day-picker` `<input type="date">` that jumps to the chosen day, three day totals, `entry-row`s, and an "Add for this day" button linking to `#/add?date=<iso>`). The form in edit mode is prefilled, has a `form-delete` button guarded by `confirm('Delete this entry?')`, and saves via `updateEntry`.
 
 - [ ] **Step 1: Write failing e2e tests**, with the state seeded by writing `expenses.v1` to localStorage before load:
   - Tapping the `day-link` for 2026-12-03 shows `day-title` "Thu 3 Dec" and that day's entries and totals only.
-  - `day-prev` goes to "Wed 2 Dec".
+  - `day-prev` goes to "Wed 2 Dec". Filling `day-picker` with `2026-11-15` shows "Sun 15 Nov".
   - "Add for this day" on 2026-12-03 opens the form with the date `2026-12-03`.
   - Tapping an entry, changing the amount 300 → 450 and saving updates the month totals.
   - Changing an avoidable spend to kind Investment and saving: it no longer counts in Avoidable, and it appears in Invested.
