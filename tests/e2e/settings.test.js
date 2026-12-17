@@ -160,14 +160,44 @@ describe('settings: categories, export, import', () => {
     await context.close();
   });
 
-  test('errors are escaped and an all-error import cannot be confirmed', async () => {
+  test('markup in an imported category name is shown as text in preview, list and form', async () => {
     const { context, page } = await open();
-    await tid(page, 'import-text').fill(`${HEADER}\n2026-12-01,<img src=x onerror="window.__xss=1">,Food,5,no,`);
+    const name = '<img src=x onerror="window.__xss=1">';
+    await tid(page, 'import-text').fill(`${HEADER}\n2026-12-01,spend,"${name.replace(/"/g, '""')}",5,no,`);
+    await page.getByRole('button', { name: 'Preview' }).click();
+    assert.ok((await tid(page, 'import-preview').innerText()).includes('<img src=x'));
+    assert.equal(await page.locator('img').count(), 0);
+    await tid(page, 'import-confirm').click();
+    assert.ok((await tid(page, 'cat-list-spend').innerText()).includes('<img src=x'));
+    await page.goto(server.url + '#/add?kind=spend');
+    assert.ok((await tid(page, 'form-category').innerText()).includes('<img src=x'));
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('img').count(), 0);
+    assert.equal(await page.evaluate(() => window.__xss), undefined);
+    await context.close();
+  });
+
+  test('all-error import cannot be confirmed', async () => {
+    const { context, page } = await open();
+    await tid(page, 'import-text').fill(`${HEADER}\n2026-12-01,bogus,Food,5,no,`);
     await page.getByRole('button', { name: 'Preview' }).click();
     assert.equal(await tid(page, 'import-confirm').isDisabled(), true);
-    await page.waitForTimeout(200);
-    assert.equal(await page.evaluate(() => window.__xss), undefined);
-    assert.equal(await page.locator('[data-testid=import-preview] img').count(), 0);
+    await context.close();
+  });
+
+  test('a rejected category name stays typed and focused; other inputs keep their text', async () => {
+    const { context, page } = await open();
+    await tid(page, 'cat-add-earning').fill('Gy');
+    await tid(page, 'cat-add-spend').fill('food');
+    await page.getByTestId('cat-add-spend-button').click();
+    assert.ok((await page.locator('[data-testid=cat-section-spend] [role=alert]').innerText()).includes('already exists'));
+    assert.equal(await tid(page, 'cat-add-spend').inputValue(), 'food');
+    assert.equal(await tid(page, 'cat-add-earning').inputValue(), 'Gy');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.testid), 'cat-add-spend');
+    await tid(page, 'cat-add-spend').fill('Gym');
+    await page.getByTestId('cat-add-spend-button').click();
+    assert.equal(await tid(page, 'cat-add-spend').inputValue(), '');
+    assert.equal(await tid(page, 'cat-add-earning').inputValue(), 'Gy');
     await context.close();
   });
 });

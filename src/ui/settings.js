@@ -35,6 +35,8 @@ export function render(root, { state, commit }) {
   let plan = null;
   let includeDupes = false;
   const sectionErrors = {};
+  const drafts = {}; // typed-but-unsaved add-field text per kind, kept across redraws
+  let focusKind = null;
 
   root.innerHTML = `<section class="screen">
     <header class="bar"><a class="back" href="#/" data-testid="back-link">‹ Back</a><h1>Settings</h1></header>
@@ -149,30 +151,38 @@ export function render(root, { state, commit }) {
         </li>`).join('')}
       </ul>
       <form class="cat-add" data-kind="${kind}">
-        <input type="text" autocomplete="off" placeholder="New ${label.toLowerCase()} category" aria-label="New ${label.toLowerCase()} category" data-testid="cat-add-${kind}">
+        <input type="text" autocomplete="off" placeholder="New ${label.toLowerCase()} category" aria-label="New ${label.toLowerCase()} category" value="${escapeHtml(drafts[kind] || '')}" data-testid="cat-add-${kind}">
         <button type="submit" data-testid="cat-add-${kind}-button">Add</button>
       </form>
       <p class="error" role="alert"${sectionErrors[kind] ? '' : ' hidden'}>${escapeHtml(sectionErrors[kind] || '')}</p>
     </section>`).join('');
+    if (focusKind) catSlot.querySelector(`[data-testid=cat-add-${focusKind}]`)?.focus();
+    focusKind = null;
   }
 
   // Run a store operation; show its error inline, otherwise save and redraw.
-  function apply(kind, op) {
+  function apply(kind, op, adding = false) {
     try {
       current = op(current);
       sectionErrors[kind] = '';
+      if (adding) drafts[kind] = '';
       commit(current, { rerender: false });
       clearPreview(); // a plan made before the change may now be stale
     } catch (err) {
       sectionErrors[kind] = err.message;
+      if (adding) focusKind = kind;
     }
     drawCategories();
   }
 
+  catSlot.addEventListener('input', (ev) => {
+    const form = ev.target.closest('form.cat-add');
+    if (form) drafts[form.dataset.kind] = ev.target.value;
+  });
   catSlot.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const kind = ev.target.dataset.kind;
-    apply(kind, (s) => addCategory(s, kind, ev.target.querySelector('input').value));
+    apply(kind, (s) => addCategory(s, kind, drafts[kind] || ''), true);
   });
   catSlot.addEventListener('click', (ev) => {
     const btn = ev.target.closest('button[data-action]');
