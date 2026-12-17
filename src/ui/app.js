@@ -1,9 +1,9 @@
 import { loadState, saveState } from '../store.js';
 import { todayISO, monthOf, isValidISODate } from '../dates.js';
-import { escapeHtml } from './html.js';
 import * as month from './month.js';
 import * as entryForm from './entry-form.js';
 import * as day from './day.js';
+import * as settings from './settings.js';
 
 let state = null;
 let root = null;
@@ -26,14 +26,8 @@ export function navigate(hash) {
   else location.hash = hash;
 }
 
-function settingsPlaceholder(el) {
-  el.innerHTML = `<section class="screen">
-    <header class="bar"><a class="back" href="#/" data-testid="back-link">‹ Back</a><h1>${escapeHtml('Settings')}</h1></header>
-  </section>`;
-}
-
 // Route table: first path segment -> { view, parse(rest, query) -> params | null }.
-// Task 8 replaces 'settings'. parse may return null -> fall back to current month.
+// parse may return null -> fall back to current month.
 const routes = {
   '': { view: month, params: () => ({ month: monthOf(todayISO()) }) },
   month: {
@@ -59,7 +53,7 @@ const routes = {
       return entry ? { entry, from: q.get('from') === 'day' ? 'day' : '' } : null;
     },
   },
-  settings: { view: { render: settingsPlaceholder }, params: () => ({}) },
+  settings: { view: settings, params: () => ({}) },
 };
 
 function safeDecode(s) {
