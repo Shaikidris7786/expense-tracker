@@ -48,11 +48,13 @@ export function saveState(storage, state) {
   storage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
-function validate(state, f) {
+function validate(state, f, existing = null) {
   if (!KINDS.includes(f.kind)) throw new Error('Choose earning, spend or investment.');
   if (typeof f.date !== 'string' || !isValidISODate(f.date)) throw new Error('Enter a valid date.');
   if (!Number.isInteger(f.amount) || f.amount <= 0) throw new Error('Amount must be greater than zero.');
-  if (!state.categories[f.kind].includes(f.category)) throw new Error(`Unknown ${f.kind} category: ${f.category}`);
+  // An edit may keep the entry's current category even if it was since removed from the list.
+  const unchanged = existing && existing.kind === f.kind && existing.category === f.category;
+  if (!unchanged && !state.categories[f.kind].includes(f.category)) throw new Error(`Unknown ${f.kind} category: ${f.category}`);
 }
 
 function normalize(f) {
@@ -76,7 +78,7 @@ export function updateEntry(state, id, fields) {
   const existing = state.entries.find((e) => e.id === id);
   if (!existing) throw new Error('Entry not found.');
   const merged = { ...existing, ...fields };
-  validate(state, merged);
+  validate(state, merged, existing);
   const updated = { ...normalize(merged), id: existing.id, createdAt: existing.createdAt };
   return { ...state, entries: state.entries.map((e) => (e.id === id ? updated : e)) };
 }

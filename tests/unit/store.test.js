@@ -178,3 +178,11 @@ test('addCategory trims, rejects empty and case-insensitive duplicates', () => {
   assert.throws(() => addCategory(st, 'spend', 'food'), Error);
   assert.throws(() => addCategory(st, 'gift', 'x'), Error);
 });
+
+test('updateEntry lets an entry keep a category removed from the list, but not switch to one', () => {
+  const st = addEntry(defaultState(), spend);
+  const id = st.entries[0].id;
+  const gone = { ...st, categories: { ...st.categories, [st.entries[0].kind]: ['Miscellaneous'] } };
+  assert.doesNotThrow(() => updateEntry(gone, id, { note: 'x' }));
+  assert.throws(() => updateEntry(gone, id, { category: 'Nope' }), /category/i);
+});

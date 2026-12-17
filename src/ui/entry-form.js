@@ -1,25 +1,35 @@
 import { parseAmount } from '../money.js';
-import { addEntry } from '../store.js';
+import { addEntry, updateEntry, deleteEntry } from '../store.js';
 import { todayISO, monthOf } from '../dates.js';
 import { escapeHtml } from './html.js';
 
 const KIND_LABELS = { spend: 'Spend', earning: 'Earning', investment: 'Investment' };
 
-export function render(root, { state, params, commit, navigate }) {
-  const date = params.date || todayISO();
-  let kind = params.kind || 'spend';
+// Plain decimal for the amount field: 45000 -> '450', 125050 -> '1250.50'.
+function amountText(paise) {
+  return paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2);
+}
+
+export function render(root, { state, params, commit }) {
+  const entry = params.entry || null;
+  const date = entry ? entry.date : params.date || todayISO();
+  let kind = entry ? entry.kind : params.kind || 'spend';
+  let category = entry ? entry.category : null;
+  const origin = (d) => (params.from === 'day' ? `#/day/${d}` : `#/month/${monthOf(d)}`);
+  // Leave the form for good: replace it in history so Back skips the stale form.
+  const leave = (d) => location.replace(origin(d));
 
   root.innerHTML = `<section class="screen">
     <header class="bar">
-      <a class="nav text" href="#/month/${monthOf(date)}" data-testid="form-cancel">Cancel</a>
-      <h1>New entry</h1>
+      <a class="nav text" href="${origin(date)}" data-testid="form-cancel">Cancel</a>
+      <h1>${entry ? 'Edit entry' : 'New entry'}</h1>
     </header>
     <form class="card form" novalidate>
       <div class="segmented" role="radiogroup" aria-label="Kind">
         ${Object.keys(KIND_LABELS).map((k) => `<label><input type="radio" name="kind" value="${k}" data-testid="form-kind-${k}"${k === kind ? ' checked' : ''}><span>${KIND_LABELS[k]}</span></label>`).join('')}
       </div>
       <label class="field">Amount
-        <input type="text" name="amount" inputmode="decimal" autocomplete="off" placeholder="0" data-testid="form-amount">
+        <input type="text" name="amount" inputmode="decimal" autocomplete="off" placeholder="0" data-testid="form-amount"${entry ? ` value="${amountText(entry.amount)}"` : ''}>
       </label>
       <div class="field">Category
         <div class="chips" data-testid="form-category"></div>
@@ -32,10 +42,11 @@ export function render(root, { state, params, commit, navigate }) {
         <input type="checkbox" role="switch" name="avoidable" aria-checked="false" data-testid="form-avoidable">
       </label>
       <label class="field">Note
-        <input type="text" name="note" autocomplete="off" data-testid="form-note">
+        <input type="text" name="note" autocomplete="off" data-testid="form-note"${entry ? ` value="${escapeHtml(entry.note)}"` : ''}>
       </label>
       <p class="error" role="alert" data-testid="form-error" hidden></p>
       <button type="submit" class="primary" data-testid="form-save">Save</button>
+      ${entry ? '<button type="button" class="danger" data-testid="form-delete">Delete</button>' : ''}
     </form>
   </section>`;
 
@@ -45,15 +56,24 @@ export function render(root, { state, params, commit, navigate }) {
   const error = form.querySelector('[data-testid=form-error]');
 
   function drawKind() {
-    chips.innerHTML = state.categories[kind].map((c, i) =>
-      `<label class="chip"><input type="radio" name="category" value="${escapeHtml(c)}"${i === 0 ? ' checked' : ''}><span>${escapeHtml(c)}</span></label>`).join('');
+    const list = state.categories[kind];
+    // Keep the entry's own category selectable even if it was since removed.
+    const shown = entry && kind === entry.kind && !list.includes(entry.category) ? [...list, entry.category] : list;
+    if (!shown.includes(category)) category = shown[0];
+    chips.innerHTML = shown.map((c) =>
+      `<label class="chip"><input type="radio" name="category" value="${escapeHtml(c)}"${c === category ? ' checked' : ''}><span>${escapeHtml(c)}</span></label>`).join('');
     sw.hidden = kind !== 'spend';
     if (kind !== 'spend') { form.avoidable.checked = false; form.avoidable.setAttribute('aria-checked', 'false'); }
   }
   drawKind();
+  if (entry && entry.kind === 'spend' && entry.avoidable) {
+    form.avoidable.checked = true;
+    form.avoidable.setAttribute('aria-checked', 'true');
+  }
 
   form.addEventListener('change', (ev) => {
     if (ev.target.name === 'avoidable') ev.target.setAttribute('aria-checked', String(ev.target.checked));
+    if (ev.target.name === 'category') category = ev.target.value;
     if (ev.target.name === 'kind') {
       kind = ev.target.value;
       drawKind();
@@ -69,20 +89,26 @@ export function render(root, { state, params, commit, navigate }) {
       form.amount.focus();
       return;
     }
-    const category = form.querySelector('input[name=category]:checked')?.value;
+    const fields = {
+      kind, amount, category,
+      date: form.date.value,
+      avoidable: kind === 'spend' && form.avoidable.checked,
+      note: form.note.value,
+    };
     try {
-      const next = addEntry(state, {
-        kind, amount, category,
-        date: form.date.value,
-        avoidable: kind === 'spend' && form.avoidable.checked,
-        note: form.note.value,
-      });
-      commit(next);
-      navigate(`#/month/${monthOf(form.date.value)}`);
+      const next = entry ? updateEntry(state, entry.id, fields) : addEntry(state, fields);
+      commit(next, { rerender: false });
+      leave(fields.date);
     } catch (e) {
       error.textContent = e.message;
       error.hidden = false;
     }
+  });
+
+  form.querySelector('[data-testid=form-delete]')?.addEventListener('click', () => {
+    if (!confirm('Delete this entry?')) return;
+    commit(deleteEntry(state, entry.id), { rerender: false });
+    leave(entry.date);
   });
 
   form.amount.focus();

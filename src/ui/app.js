@@ -3,6 +3,7 @@ import { todayISO, monthOf, isValidISODate } from '../dates.js';
 import { escapeHtml } from './html.js';
 import * as month from './month.js';
 import * as entryForm from './entry-form.js';
+import * as day from './day.js';
 
 let state = null;
 let root = null;
@@ -13,10 +14,11 @@ export function getState() {
   return state;
 }
 
-export function commit(next) {
+// `rerender: false` is for callers that navigate away right after saving.
+export function commit(next, { rerender = true } = {}) {
   state = next;
   saveState(localStorage, state);
-  render();
+  if (rerender) render();
 }
 
 export function navigate(hash) {
@@ -31,7 +33,7 @@ function settingsPlaceholder(el) {
 }
 
 // Route table: first path segment -> { view, parse(rest, query) -> params | null }.
-// Tasks 7 and 8 add 'day', 'edit' and replace 'settings'.
+// Task 8 replaces 'settings'. parse may return null -> fall back to current month.
 const routes = {
   '': { view: month, params: () => ({ month: monthOf(todayISO()) }) },
   month: {
@@ -43,10 +45,26 @@ const routes = {
     params: (rest, q) => ({
       date: isValidISODate(q.get('date')) ? q.get('date') : todayISO(),
       kind: ['spend', 'earning', 'investment'].includes(q.get('kind')) ? q.get('kind') : 'spend',
+      from: q.get('from') === 'day' ? 'day' : '',
     }),
+  },
+  day: {
+    view: day,
+    params: (rest) => (isValidISODate(rest) ? { date: rest } : null),
+  },
+  edit: {
+    view: entryForm,
+    params: (rest, q) => {
+      const entry = state.entries.find((e) => e.id === safeDecode(rest));
+      return entry ? { entry, from: q.get('from') === 'day' ? 'day' : '' } : null;
+    },
   },
   settings: { view: { render: settingsPlaceholder }, params: () => ({}) },
 };
+
+function safeDecode(s) {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
 
 function parseHash(hash) {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
@@ -57,8 +75,12 @@ function parseHash(hash) {
 export function render() {
   if (!root || !state) return;
   const { name, rest, query } = parseHash(location.hash);
-  const route = Object.hasOwn(routes, name) ? routes[name] : routes[''];
-  const params = route.params(rest, query);
+  let route = Object.hasOwn(routes, name) ? routes[name] : routes[''];
+  let params = route.params(rest, query);
+  if (!params) {
+    route = routes[''];
+    params = route.params();
+  }
   route.view.render(root, { state, params, commit, navigate });
   window.scrollTo(0, 0);
 }

@@ -2,17 +2,7 @@ import { formatINR } from '../money.js';
 import { monthSummary } from '../summary.js';
 import { shiftMonth, formatMonthHeading, formatDayHeading, todayISO, monthOf } from '../dates.js';
 import { escapeHtml } from './html.js';
-
-function entryRow(e) {
-  const warn = e.avoidable ? ' <span class="warn" title="Avoidable" aria-label="Avoidable">⚠</span>' : '';
-  let amount;
-  if (e.kind === 'earning') amount = `<span class="amt earn">+${formatINR(e.amount)}</span>`;
-  else if (e.kind === 'investment') amount = `<span class="amt invest"><small>Invested</small> ${formatINR(e.amount)}</span>`;
-  else amount = `<span class="amt">${formatINR(e.amount)}</span>`;
-  const note = e.note ? ` <span class="note">· ${escapeHtml(e.note)}</span>` : '';
-  return `<a class="row" href="#/edit/${encodeURIComponent(e.id)}" data-testid="entry-row" data-id="${escapeHtml(e.id)}">
-    <span class="row-main"><span class="cat">${escapeHtml(e.category)}</span>${note}${warn}</span>${amount}</a>`;
-}
+import { renderEntryRow } from './entry-row.js';
 
 export function render(root, { state, params }) {
   const ym = params.month;
@@ -27,7 +17,7 @@ export function render(root, { state, params }) {
   }).join('');
   const days = s.days.map((d) => `<section class="day-group card" data-testid="day-group" data-date="${d.date}">
       <a class="day-head" href="#/day/${d.date}" data-testid="day-link"><span>${formatDayHeading(d.date)}</span><span>${formatINR(d.summary.spent)}</span></a>
-      ${d.entries.map(entryRow).join('')}</section>`).join('');
+      ${d.entries.map((e) => renderEntryRow(e)).join('')}</section>`).join('');
   root.innerHTML = `<section class="screen">
     <header class="bar">
       <a class="nav" href="#/month/${shiftMonth(ym, -1)}" data-testid="month-prev" aria-label="Previous month">‹</a>
