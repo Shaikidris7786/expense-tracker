@@ -35,8 +35,8 @@ export function render(root, { state, params, navigate }) {
     </div>
     <p class="avoidable-line">Avoidable <strong data-testid="total-avoidable">${formatINR(s.avoidable)}</strong></p>
     ${bars ? `<div class="card cats">${bars}</div>` : ''}
-    ${days || '<div class="card empty" data-testid="empty-month">No entries this month yet. Tap + to add one.</div>'}
-    <a class="fab" href="#/add?date=${encodeURIComponent(todayForAdd(ym))}" data-testid="add-button" aria-label="Add entry">+</a>
+    ${days || '<div class="card empty" data-testid="empty-month">No entries this month yet. Tap Add to add one.</div>'}
+    <a class="add-bar" href="#/add?date=${encodeURIComponent(todayForAdd(ym))}" data-testid="add-button" aria-label="Add entry">Add</a>
   </section>`;
   root.querySelector('[data-testid=month-day-picker]').addEventListener('change', (ev) => {
     if (ev.target.value) navigate(`#/day/${ev.target.value}`);
