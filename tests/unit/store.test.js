@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   STORAGE_KEY, BACKUP_KEY, KINDS, FALLBACK, defaultState, loadState, saveState,
   addEntry, updateEntry, deleteEntry, addCategory, renameCategory, deleteCategory,
+  setFundTarget, setKhairatExempt,
 } from '../../src/store.js';
 
 function fakeStorage(initial = {}) {
@@ -19,19 +20,23 @@ const spend = { date: '2026-12-17', kind: 'spend', category: 'Food', amount: 250
 test('constants', () => {
   assert.equal(STORAGE_KEY, 'expenses.v1');
   assert.equal(BACKUP_KEY, 'expenses.corrupt-backup');
-  assert.deepEqual(KINDS, ['earning', 'spend', 'investment']);
-  assert.deepEqual(FALLBACK, { spend: 'Miscellaneous', earning: 'Other', investment: 'Other' });
+  assert.deepEqual(KINDS, ['earning', 'spend', 'investment', 'saving', 'khairat']);
+  assert.deepEqual(FALLBACK, { spend: 'Miscellaneous', earning: 'Other', investment: 'Other', saving: 'General savings', khairat: 'Other' });
 });
 
 test('defaultState has default categories', () => {
   assert.deepEqual(defaultState(), {
-    version: 1,
+    version: 2,
     entries: [],
     categories: {
-      spend: ['Food', 'Travel', 'Going out', 'Shopping', 'Bills', 'Miscellaneous'],
-      earning: ['Salary', 'Freelance', 'Other'],
+      spend: ['Food', 'Travel', 'Going out', 'Shopping', 'Bills', 'Loan given', 'Miscellaneous'],
+      earning: ['Salary', 'Freelance', 'Refund', 'Loan repaid', 'Other'],
       investment: ['Stocks', 'Mutual funds', 'Savings', 'Other'],
+      saving: ['General savings'],
+      khairat: ['Welfare', 'Needy', 'Mosque', 'Other'],
     },
+    khairatExempt: ['Refund', 'Loan repaid'],
+    fundTargets: {},
   });
 });
 
@@ -63,7 +68,7 @@ test('non-object JSON is treated as corrupt', () => {
 test('loadState merges missing category kinds and entries', () => {
   const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ version: 1, entries: [], categories: { spend: ['Food', 'Miscellaneous'] } }) });
   const st = loadState(s);
-  assert.deepEqual(st.categories.spend, ['Food', 'Miscellaneous']);
+  assert.deepEqual(st.categories.spend, ['Food', 'Loan given', 'Miscellaneous']);
   assert.deepEqual(st.categories.earning, defaultState().categories.earning);
   assert.deepEqual(st.categories.investment, defaultState().categories.investment);
   const s2 = fakeStorage({ [STORAGE_KEY]: '{"version":1}' });
@@ -228,7 +233,132 @@ test('loadState re-adds fallback and entry-referenced categories', () => {
     categories: { spend: ['Food'], earning: [], investment: ['Stocks'] },
   }) });
   const st = loadState(s);
-  assert.deepEqual(st.categories.spend, ['Food', 'Miscellaneous', 'Ghost']);
-  assert.deepEqual(st.categories.earning, ['Other']);
+  assert.deepEqual(st.categories.spend, ['Food', 'Loan given', 'Miscellaneous', 'Ghost']);
+  assert.deepEqual(st.categories.earning, ['Refund', 'Loan repaid', 'Other']);
   assert.deepEqual(st.categories.investment, ['Stocks', 'Other']);
+});
+
+const v1Default = () => ({
+  version: 1,
+  entries: [
+    { id: 'a', date: '2026-11-01', kind: 'earning', category: 'Salary', amount: 5000000, avoidable: false, note: '', createdAt: 1 },
+    { id: 'b', date: '2026-11-02', kind: 'spend', category: 'Food', amount: 25000, avoidable: true, note: 'x', createdAt: 2 },
+    { id: 'c', date: '2026-11-03', kind: 'investment', category: 'Stocks', amount: 100000, avoidable: false, note: '', createdAt: 3 },
+  ],
+  categories: {
+    spend: ['Food', 'Travel', 'Going out', 'Shopping', 'Bills', 'Miscellaneous'],
+    earning: ['Salary', 'Freelance', 'Other'],
+    investment: ['Stocks', 'Mutual funds', 'Savings', 'Other'],
+  },
+});
+
+test('upgrades version 1 default data to version 2', () => {
+  const v1 = v1Default();
+  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify(v1) });
+  const st = loadState(s);
+  assert.equal(st.version, 2);
+  assert.deepEqual(st.entries, v1.entries);
+  assert.deepEqual(st.categories.earning, ['Salary', 'Freelance', 'Refund', 'Loan repaid', 'Other']);
+  assert.deepEqual(st.categories.spend, ['Food', 'Travel', 'Going out', 'Shopping', 'Bills', 'Loan given', 'Miscellaneous']);
+  assert.deepEqual(st.categories.investment, v1.categories.investment);
+  assert.deepEqual(st.categories.saving, ['General savings']);
+  assert.deepEqual(st.categories.khairat, ['Welfare', 'Needy', 'Mosque', 'Other']);
+  assert.deepEqual(st.khairatExempt, ['Refund', 'Loan repaid']);
+  assert.deepEqual(st.fundTargets, {});
+  assert.equal(s.data[STORAGE_KEY], JSON.stringify(v1));
+  assert.ok(!(BACKUP_KEY in s.data));
+});
+
+test('upgrade keeps custom earning categories and inserts before Other', () => {
+  const v1 = v1Default();
+  v1.categories.earning = ['Salary', 'Bonus', 'Other'];
+  const st = loadState(fakeStorage({ [STORAGE_KEY]: JSON.stringify(v1) }));
+  assert.deepEqual(st.categories.earning, ['Salary', 'Bonus', 'Refund', 'Loan repaid', 'Other']);
+});
+
+test('upgrade appends when Other / Miscellaneous are absent from the stored list', () => {
+  const v1 = v1Default();
+  v1.entries = [];
+  v1.categories.earning = ['Salary'];
+  v1.categories.spend = ['Food'];
+  const st = loadState(fakeStorage({ [STORAGE_KEY]: JSON.stringify(v1) }));
+  assert.ok(st.categories.earning.indexOf('Refund') > st.categories.earning.indexOf('Salary'));
+  assert.ok(st.categories.earning.includes('Loan repaid') && st.categories.earning.includes('Other'));
+  assert.ok(st.categories.spend.includes('Loan given') && st.categories.spend.includes('Miscellaneous'));
+});
+
+test('version 2 data is not re-seeded: a deleted Refund stays deleted', () => {
+  let st = deleteCategory(defaultState(), 'earning', 'Refund');
+  const s = fakeStorage();
+  saveState(s, st);
+  const loaded = loadState(s);
+  assert.ok(!loaded.categories.earning.includes('Refund'));
+  assert.deepEqual(loaded.categories.earning, ['Salary', 'Freelance', 'Loan repaid', 'Other']);
+  assert.equal(loaded.version, 2);
+});
+
+test('loadState cleans khairatExempt and fundTargets without throwing', () => {
+  const mk = (extra) => fakeStorage({ [STORAGE_KEY]: JSON.stringify({ version: 2, entries: [], categories: defaultState().categories, ...extra }) });
+  const a = loadState(mk({ khairatExempt: ['Refund', 3, null, 'Gift'], fundTargets: { 'General savings': 5000, Bad: -1, Frac: 1.5, Str: '7' } }));
+  assert.deepEqual(a.khairatExempt, ['Refund', 'Gift']);
+  assert.deepEqual(a.fundTargets, { 'General savings': 5000 });
+  const b = loadState(mk({ khairatExempt: 'x', fundTargets: [1, 2] }));
+  assert.deepEqual(b.khairatExempt, ['Refund', 'Loan repaid']);
+  assert.deepEqual(b.fundTargets, {});
+  const c = loadState(mk({ khairatExempt: null, fundTargets: null }));
+  assert.deepEqual(c.fundTargets, {});
+});
+
+test('setFundTarget sets and validates', () => {
+  const st = defaultState();
+  const next = setFundTarget(st, 'General savings', 500000);
+  assert.deepEqual(next.fundTargets, { 'General savings': 500000 });
+  assert.deepEqual(st.fundTargets, {});
+  assert.deepEqual(setFundTarget(next, 'General savings', 0).fundTargets, { 'General savings': 0 });
+  assert.throws(() => setFundTarget(st, 'Nope', 100), Error);
+  assert.throws(() => setFundTarget(st, 'General savings', -1), Error);
+  assert.throws(() => setFundTarget(st, 'General savings', 1.5), Error);
+  assert.throws(() => setFundTarget(st, 'General savings', '5'), Error);
+});
+
+test('setKhairatExempt adds and removes without duplicates', () => {
+  const st = defaultState();
+  const on = setKhairatExempt(st, 'Salary', true);
+  assert.deepEqual(on.khairatExempt, ['Refund', 'Loan repaid', 'Salary']);
+  assert.deepEqual(setKhairatExempt(on, 'Salary', true).khairatExempt, ['Refund', 'Loan repaid', 'Salary']);
+  assert.deepEqual(setKhairatExempt(on, 'Refund', false).khairatExempt, ['Loan repaid', 'Salary']);
+  assert.deepEqual(setKhairatExempt(st, 'Salary', false).khairatExempt, ['Refund', 'Loan repaid']);
+  assert.deepEqual(st.khairatExempt, ['Refund', 'Loan repaid']);
+  assert.throws(() => setKhairatExempt(st, 'Food', true), Error);
+});
+
+test('renaming an exempt earning category keeps it exempt', () => {
+  const next = renameCategory(defaultState(), 'earning', 'Refund', 'Refunds');
+  assert.deepEqual(next.khairatExempt, ['Refunds', 'Loan repaid']);
+  assert.ok(!next.khairatExempt.includes('Refund'));
+});
+
+test('renaming a saving fund keeps its target; deleting drops it', () => {
+  let st = addCategory(defaultState(), 'saving', 'Trip');
+  st = setFundTarget(st, 'Trip', 90000);
+  const renamed = renameCategory(st, 'saving', 'Trip', 'Holiday');
+  assert.deepEqual(renamed.fundTargets, { Holiday: 90000 });
+  const deleted = deleteCategory(st, 'saving', 'Trip');
+  assert.deepEqual(deleted.fundTargets, {});
+  assert.deepEqual(st.fundTargets, { Trip: 90000 });
+});
+
+test('deleting an exempt earning category removes it from khairatExempt', () => {
+  const next = deleteCategory(defaultState(), 'earning', 'Refund');
+  assert.deepEqual(next.khairatExempt, ['Loan repaid']);
+});
+
+test('addEntry accepts saving and khairat, forcing avoidable false', () => {
+  const sv = addEntry(defaultState(), { date: '2026-12-17', kind: 'saving', category: 'General savings', amount: 100, avoidable: true }).entries[0];
+  assert.equal(sv.kind, 'saving');
+  assert.equal(sv.avoidable, false);
+  const kh = addEntry(defaultState(), { date: '2026-12-17', kind: 'khairat', category: 'Welfare', amount: 100, avoidable: true }).entries[0];
+  assert.equal(kh.kind, 'khairat');
+  assert.equal(kh.avoidable, false);
+  assert.throws(() => addEntry(defaultState(), { date: '2026-12-17', kind: 'gift', category: 'x', amount: 1 }), /earning, spend, investment, saving or khairat/);
 });

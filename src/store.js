@@ -2,19 +2,22 @@ import { isValidISODate } from './dates.js';
 
 export const STORAGE_KEY = 'expenses.v1';
 export const BACKUP_KEY = 'expenses.corrupt-backup';
-export const KINDS = ['earning', 'spend', 'investment'];
-export const FALLBACK = { spend: 'Miscellaneous', earning: 'Other', investment: 'Other' };
+export const KINDS = ['earning', 'spend', 'investment', 'saving', 'khairat'];
+export const FALLBACK = { spend: 'Miscellaneous', earning: 'Other', investment: 'Other', saving: 'General savings', khairat: 'Other' };
+const DEFAULT_EXEMPT = ['Refund', 'Loan repaid'];
 
 function defaultCategories() {
   return {
-    spend: ['Food', 'Travel', 'Going out', 'Shopping', 'Bills', 'Miscellaneous'],
-    earning: ['Salary', 'Freelance', 'Other'],
+    spend: ['Food', 'Travel', 'Going out', 'Shopping', 'Bills', 'Loan given', 'Miscellaneous'],
+    earning: ['Salary', 'Freelance', 'Refund', 'Loan repaid', 'Other'],
     investment: ['Stocks', 'Mutual funds', 'Savings', 'Other'],
+    saving: ['General savings'],
+    khairat: ['Welfare', 'Needy', 'Mosque', 'Other'],
   };
 }
 
 export function defaultState() {
-  return { version: 1, entries: [], categories: defaultCategories() };
+  return { version: 2, entries: [], categories: defaultCategories(), khairatExempt: [...DEFAULT_EXEMPT], fundTargets: {} };
 }
 
 export function loadState(storage) {
@@ -36,15 +39,37 @@ export function loadState(storage) {
   const entries = rawEntries.map(cleanEntry).filter(Boolean);
   // Keep the original once if anything was dropped; never touch STORAGE_KEY here.
   if (entries.length !== rawEntries.length && storage.getItem(BACKUP_KEY) === null) storage.setItem(BACKUP_KEY, raw);
+  const upgrading = !(typeof parsed.version === 'number' && parsed.version >= 2);
   const categories = {};
   for (const kind of KINDS) {
     const list = Array.isArray(cats[kind]) ? cats[kind].filter((c) => typeof c === 'string') : defaults[kind];
+    if (upgrading && kind === 'earning') insertBefore(list, ['Refund', 'Loan repaid'], 'Other');
+    if (upgrading && kind === 'spend') insertBefore(list, ['Loan given'], 'Miscellaneous');
     for (const name of [FALLBACK[kind], ...entries.filter((e) => e.kind === kind).map((e) => e.category)]) {
       if (!list.includes(name)) list.push(name);
     }
     categories[kind] = list;
   }
-  return { ...parsed, version: 1, entries, categories };
+  const khairatExempt = Array.isArray(parsed.khairatExempt)
+    ? parsed.khairatExempt.filter((c) => typeof c === 'string')
+    : [...DEFAULT_EXEMPT];
+  const fundTargets = {};
+  if (parsed.fundTargets && typeof parsed.fundTargets === 'object' && !Array.isArray(parsed.fundTargets)) {
+    for (const [name, v] of Object.entries(parsed.fundTargets)) {
+      if (Number.isInteger(v) && v >= 0) fundTargets[name] = v;
+    }
+  }
+  return { ...parsed, version: 2, entries, categories, khairatExempt, fundTargets };
+}
+
+// Add each missing name before `anchor` (or at the end if there is no anchor).
+function insertBefore(list, names, anchor) {
+  for (const name of names) {
+    if (list.includes(name)) continue;
+    const i = list.indexOf(anchor);
+    if (i === -1) list.push(name);
+    else list.splice(i, 0, name);
+  }
 }
 
 function cleanEntry(e) {
@@ -64,7 +89,7 @@ export function saveState(storage, state) {
 }
 
 function validate(state, f, existing = null) {
-  if (!KINDS.includes(f.kind)) throw new Error('Choose earning, spend or investment.');
+  if (!KINDS.includes(f.kind)) throw new Error('Choose earning, spend, investment, saving or khairat.');
   if (typeof f.date !== 'string' || !isValidISODate(f.date)) throw new Error('Enter a valid date.');
   if (!Number.isInteger(f.amount) || f.amount <= 0) throw new Error('Amount must be greater than zero.');
   // An edit may keep the entry's current category even if it was since removed from the list.
@@ -136,6 +161,13 @@ export function renameCategory(state, kind, oldName, newName) {
   if (hasName(list.filter((c) => c !== oldName), n)) throw new Error(`Category "${n}" already exists.`);
   const next = withCategories(state, kind, list.map((c) => (c === oldName ? n : c)));
   next.entries = state.entries.map((e) => (e.kind === kind && e.category === oldName ? { ...e, category: n } : e));
+  if (kind === 'earning' && Array.isArray(state.khairatExempt)) {
+    next.khairatExempt = state.khairatExempt.map((c) => (c === oldName ? n : c));
+  }
+  if (kind === 'saving' && state.fundTargets && oldName in state.fundTargets) {
+    const { [oldName]: target, ...rest } = state.fundTargets;
+    next.fundTargets = { ...rest, [n]: target };
+  }
   return next;
 }
 
@@ -145,5 +177,25 @@ export function deleteCategory(state, kind, name) {
   if (!state.categories[kind].includes(name)) throw new Error(`Unknown category: ${name}`);
   const next = withCategories(state, kind, state.categories[kind].filter((c) => c !== name));
   next.entries = state.entries.map((e) => (e.kind === kind && e.category === name ? { ...e, category: FALLBACK[kind] } : e));
+  if (kind === 'earning' && Array.isArray(state.khairatExempt)) {
+    next.khairatExempt = state.khairatExempt.filter((c) => c !== name);
+  }
+  if (kind === 'saving' && state.fundTargets && name in state.fundTargets) {
+    const { [name]: _dropped, ...rest } = state.fundTargets;
+    next.fundTargets = rest;
+  }
   return next;
+}
+
+export function setFundTarget(state, name, paise) {
+  if (!state.categories.saving.includes(name)) throw new Error(`Unknown saving category: ${name}`);
+  if (!Number.isInteger(paise) || paise < 0) throw new Error('Target must be a whole number of paise, zero or more.');
+  return { ...state, fundTargets: { ...state.fundTargets, [name]: paise } };
+}
+
+export function setKhairatExempt(state, name, exempt) {
+  if (!state.categories.earning.includes(name)) throw new Error(`Unknown earning category: ${name}`);
+  const has = state.khairatExempt.includes(name);
+  if (exempt === has) return state;
+  return { ...state, khairatExempt: exempt ? [...state.khairatExempt, name] : state.khairatExempt.filter((c) => c !== name) };
 }
