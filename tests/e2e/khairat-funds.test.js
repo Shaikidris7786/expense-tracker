@@ -388,4 +388,15 @@ describe('Settings: savings funds, Khairat switches, upgrade', () => {
     assert.ok(!t.includes('NaN'), t);
     await context.close();
   });
+  test('a saving category named "constructor" shows an empty target and no NaN in Settings or the month', async () => {
+    const st = v2([e('s1', 'saving', 'constructor', 100000, '2026-12-03')]);
+    st.categories.saving = ['General savings', 'constructor'];
+    const { context, page } = await open('#/settings', { state: st });
+    assert.equal(await tid(page, 'fund-target-1').inputValue(), '');
+    assert.ok(!(await page.locator('[data-testid=funds-settings]').innerText()).includes('NaN'));
+    await page.goto(server.url + '#/month/2026-12');
+    const text = await page.locator('[data-testid=funds-card]').innerText();
+    assert.ok(text.includes('constructor') && !text.includes('NaN'), text);
+    await context.close();
+  });
 });

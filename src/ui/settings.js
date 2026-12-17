@@ -183,7 +183,7 @@ export function render(root, { state, commit, params }) {
     fundSlot.innerHTML = `<ul class="cat-list">
       ${list.map((name, i) => `<li class="cat-item fund-item" data-name="${escapeHtml(name)}" data-index="${i}">
         <span class="cat-name">${escapeHtml(name)}</span>
-        <input type="text" inputmode="decimal" autocomplete="off" placeholder="No target" aria-label="Monthly target for ${escapeHtml(name)}" class="fund-target" data-testid="fund-target-${i}" value="${current.fundTargets[name] ? escapeHtml(rupees(current.fundTargets[name])) : ''}">
+        <input type="text" inputmode="decimal" autocomplete="off" placeholder="No target" aria-label="Monthly target for ${escapeHtml(name)}" class="fund-target" data-testid="fund-target-${i}" value="${Object.hasOwn(current.fundTargets, name) && current.fundTargets[name] ? escapeHtml(rupees(current.fundTargets[name])) : ''}">
         <button type="button" class="link" data-action="rename" data-kind="saving">Rename</button>
         ${name === FALLBACK.saving ? '' : '<button type="button" class="link danger-text" data-action="delete" data-kind="saving">Delete</button>'}
       </li>`).join('')}
