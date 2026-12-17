@@ -16,8 +16,8 @@ export function getState() {
 
 // `rerender: false` is for callers that navigate away right after saving.
 export function commit(next, { rerender = true } = {}) {
+  saveState(localStorage, next); // throws (e.g. quota) before any in-memory change
   state = next;
-  saveState(localStorage, state);
   if (rerender) render();
 }
 

@@ -32,15 +32,30 @@ export function loadState(storage) {
   }
   const defaults = defaultCategories();
   const cats = parsed.categories && typeof parsed.categories === 'object' ? parsed.categories : {};
+  const rawEntries = Array.isArray(parsed.entries) ? parsed.entries : [];
+  const entries = rawEntries.map(cleanEntry).filter(Boolean);
+  // Keep the original once if anything was dropped; never touch STORAGE_KEY here.
+  if (entries.length !== rawEntries.length && storage.getItem(BACKUP_KEY) === null) storage.setItem(BACKUP_KEY, raw);
   const categories = {};
   for (const kind of KINDS) {
-    categories[kind] = Array.isArray(cats[kind]) ? cats[kind].slice() : defaults[kind];
+    const list = Array.isArray(cats[kind]) ? cats[kind].filter((c) => typeof c === 'string') : defaults[kind];
+    for (const name of [FALLBACK[kind], ...entries.filter((e) => e.kind === kind).map((e) => e.category)]) {
+      if (!list.includes(name)) list.push(name);
+    }
+    categories[kind] = list;
   }
+  return { ...parsed, version: 1, entries, categories };
+}
+
+function cleanEntry(e) {
+  if (!e || typeof e !== 'object' || typeof e.id !== 'string' || typeof e.category !== 'string') return null;
+  if (typeof e.date !== 'string' || !isValidISODate(e.date) || !KINDS.includes(e.kind)) return null;
+  if (!Number.isInteger(e.amount) || e.amount <= 0) return null;
   return {
-    ...parsed,
-    version: 1,
-    entries: Array.isArray(parsed.entries) ? parsed.entries : [],
-    categories,
+    ...e,
+    note: typeof e.note === 'string' ? e.note : '',
+    avoidable: e.kind === 'spend' && e.avoidable === true,
+    createdAt: typeof e.createdAt === 'number' && Number.isFinite(e.createdAt) ? e.createdAt : 0,
   };
 }
 

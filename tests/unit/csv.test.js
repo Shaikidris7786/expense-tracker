@@ -112,3 +112,15 @@ test('unterminated quote reports an error at its start line and drops only that 
   assert.deepEqual(r.errors, [{ line: 3, reason: 'unterminated quote' }]);
   assert.deepEqual(r.rows.map((x) => x.line), [2]);
 });
+
+test('Excel-style trailing empty header and row cells are ignored', () => {
+  const { rows, errors } = parseCSV(`${H},,\n2026-12-01,spend,Food,10,no,tea,,\n2026-12-02,earning,Salary,20,no,,,\n`);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(rows.map((r) => [r.date, r.note]), [['2026-12-01', 'tea'], ['2026-12-02', '']]);
+});
+
+test('trailing non-empty extra cells are still rejected', () => {
+  const { rows, errors } = parseCSV(`${H}\n2026-12-01,spend,Food,10,no,tea,extra\n`);
+  assert.equal(rows.length, 0);
+  assert.equal(errors.length, 1);
+});

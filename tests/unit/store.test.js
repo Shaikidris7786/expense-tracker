@@ -186,3 +186,49 @@ test('updateEntry lets an entry keep a category removed from the list, but not s
   assert.doesNotThrow(() => updateEntry(gone, id, { note: 'x' }));
   assert.throws(() => updateEntry(gone, id, { category: 'Nope' }), /category/i);
 });
+
+const good = { id: 'g', date: '2026-12-01', kind: 'spend', category: 'Food', amount: 100, avoidable: false, note: 'n', createdAt: 5 };
+
+test('loadState drops malformed entries, backs up the raw original once', () => {
+  const bad = [null, 5, { ...good, id: 7 }, { ...good, date: '2026-13-01' }, { ...good, kind: 'gift' },
+    { ...good, category: 3 }, { ...good, amount: 1.5 }, { ...good, amount: 0 }];
+  const raw = JSON.stringify({ version: 1, entries: [good, ...bad], categories: defaultState().categories });
+  const s = fakeStorage({ [STORAGE_KEY]: raw });
+  const st = loadState(s);
+  assert.deepEqual(st.entries, [good]);
+  assert.equal(s.data[BACKUP_KEY], raw);
+  assert.equal(s.data[STORAGE_KEY], raw);
+  const s2 = fakeStorage({ [STORAGE_KEY]: raw, [BACKUP_KEY]: 'old' });
+  loadState(s2);
+  assert.equal(s2.data[BACKUP_KEY], 'old');
+});
+
+test('loadState with all-valid entries writes no backup', () => {
+  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ version: 1, entries: [good], categories: defaultState().categories }) });
+  loadState(s);
+  assert.ok(!(BACKUP_KEY in s.data));
+});
+
+test('loadState coerces optional entry fields', () => {
+  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ entries: [
+    { id: 'a', date: '2026-12-01', kind: 'earning', category: 'Other', amount: 5, avoidable: true },
+    { id: 'b', date: '2026-12-01', kind: 'spend', category: 'Food', amount: 5, avoidable: true, note: 4, createdAt: 'x' },
+  ] }) });
+  const [a, b] = loadState(s).entries;
+  assert.deepEqual(a, { id: 'a', date: '2026-12-01', kind: 'earning', category: 'Other', amount: 5, avoidable: false, note: '', createdAt: 0 });
+  assert.equal(b.avoidable, true);
+  assert.equal(b.note, '');
+  assert.equal(b.createdAt, 0);
+  assert.ok(!(BACKUP_KEY in s.data));
+});
+
+test('loadState re-adds fallback and entry-referenced categories', () => {
+  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({
+    entries: [{ ...good, category: 'Ghost' }],
+    categories: { spend: ['Food'], earning: [], investment: ['Stocks'] },
+  }) });
+  const st = loadState(s);
+  assert.deepEqual(st.categories.spend, ['Food', 'Miscellaneous', 'Ghost']);
+  assert.deepEqual(st.categories.earning, ['Other']);
+  assert.deepEqual(st.categories.investment, ['Stocks', 'Other']);
+});

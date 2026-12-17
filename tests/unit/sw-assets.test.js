@@ -50,3 +50,9 @@ test('manifest is valid and relative', () => {
   assert.equal(m.display, 'standalone');
   for (const i of m.icons) assert.ok(existsSync(path.join(ROOT, i.src)), `missing icon ${i.src}`);
 });
+
+test('sw.js precaches with cache:reload so the HTTP cache cannot fill a new cache with stale files', () => {
+  const src = readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.match(src, /new Request\([^)]*cache:\s*'reload'/);
+  assert.doesNotMatch(src, /addAll\(ASSETS\)/);
+});

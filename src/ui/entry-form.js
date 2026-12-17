@@ -42,7 +42,7 @@ export function render(root, { state, params, commit }) {
         <input type="checkbox" role="switch" name="avoidable" aria-checked="false" data-testid="form-avoidable">
       </label>
       <label class="field">Note
-        <input type="text" name="note" autocomplete="off" data-testid="form-note"${entry ? ` value="${escapeHtml(entry.note)}"` : ''}>
+        <textarea name="note" rows="2" autocomplete="off" data-testid="form-note">${entry ? escapeHtml(entry.note) : ''}</textarea>
       </label>
       <p class="error" role="alert" data-testid="form-error" hidden></p>
       <button type="submit" class="primary" data-testid="form-save">Save</button>
@@ -107,7 +107,13 @@ export function render(root, { state, params, commit }) {
 
   form.querySelector('[data-testid=form-delete]')?.addEventListener('click', () => {
     if (!confirm('Delete this entry?')) return;
-    commit(deleteEntry(state, entry.id), { rerender: false });
+    try {
+      commit(deleteEntry(state, entry.id), { rerender: false });
+    } catch (e) {
+      error.textContent = e.message;
+      error.hidden = false;
+      return;
+    }
     leave(entry.date);
   });
 

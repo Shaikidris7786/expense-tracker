@@ -78,17 +78,25 @@ function parseAvoidable(raw) {
   return null;
 }
 
+// Excel pads rows with empty trailing cells; drop them (never below the 5 required columns).
+function trimTrailing(cells) {
+  const out = cells.slice();
+  while (out.length > 5 && out[out.length - 1].trim() === '') out.pop();
+  return out;
+}
+
 export function parseCSV(text) {
   const { records, unterminated } = tokenize(text);
   const rows = [];
   const errors = [];
   const [head, ...body] = records;
-  const h = head ? head.cells.map((c) => c.trim().toLowerCase()) : [];
+  const h = head ? trimTrailing(head.cells).map((c) => c.trim().toLowerCase()) : [];
   const headerOk = (h.length === 5 || h.length === 6) && h.every((c, i) => c === HEADER_CELLS[i]);
   if (!headerOk) {
     return { rows, errors: [{ line: head ? head.line : 1, reason: `header must be ${CSV_HEADER}` }] };
   }
-  for (const { line, cells } of body) {
+  for (const { line, cells: rawCells } of body) {
+    const cells = trimTrailing(rawCells);
     if (cells.length !== 5 && cells.length !== 6) {
       errors.push({ line, reason: 'expected 5 or 6 columns' });
       continue;

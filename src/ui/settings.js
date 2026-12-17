@@ -51,7 +51,7 @@ export function render(root, { state, commit }) {
         <input type="file" accept=".csv,text/csv,text/plain" data-testid="import-file">
       </label>
       <label class="field">Or paste CSV
-        <textarea rows="5" spellcheck="false" data-testid="import-text"></textarea>
+        <textarea rows="5" autocorrect="off" autocapitalize="off" spellcheck="false" data-testid="import-text"></textarea>
       </label>
       <button type="button" class="secondary" data-action="preview">Preview</button>
       <p class="status" role="status" data-testid="import-status" hidden></p>
@@ -125,13 +125,16 @@ export function render(root, { state, commit }) {
   previewSlot.addEventListener('click', (ev) => {
     if (ev.target.dataset.testid !== 'import-confirm' || !plan) return;
     const added = (includeDupes ? plan.rows.length + plan.duplicates.length : plan.rows.length);
+    let next;
     try {
-      current = applyImport(current, plan, { includeDuplicates: includeDupes });
+      next = applyImport(current, plan, { includeDuplicates: includeDupes });
+      commit(next, { rerender: false });
     } catch (err) {
-      showStatus(err.message);
+      previewSlot.querySelector('[data-slot=import-error]')?.remove();
+      previewSlot.querySelector('.preview')?.insertAdjacentHTML('beforeend', `<p class="error" role="alert" data-slot="import-error">${escapeHtml(err.message)}</p>`);
       return;
     }
-    commit(current, { rerender: false });
+    current = next;
     text.value = '';
     file.value = '';
     clearPreview();
@@ -163,10 +166,11 @@ export function render(root, { state, commit }) {
   // Run a store operation; show its error inline, otherwise save and redraw.
   function apply(kind, op, adding = false) {
     try {
-      current = op(current);
+      const next = op(current);
+      commit(next, { rerender: false });
+      current = next;
       sectionErrors[kind] = '';
       if (adding) drafts[kind] = '';
-      commit(current, { rerender: false });
       clearPreview(); // a plan made before the change may now be stale
     } catch (err) {
       sectionErrors[kind] = err.message;
