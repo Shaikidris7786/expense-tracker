@@ -301,7 +301,7 @@ export function render(root, { state, commit, params }) {
       const next = prompt('Rename category', name);
       if (next === null || next === name) return;
       apply(kind, (s) => renameCategory(s, kind, name, next));
-    } else if (confirm(`Delete "${name}"? Its entries move to ${FALLBACK[kind]}.${kind === 'earning' && current.khairatExempt.includes(name) ? ' Its entries move to Other and will start setting aside 1% for Khairat.' : ''}`)) {
+    } else if (confirm(`Delete "${name}"? Its entries move to ${FALLBACK[kind]}.${kind === 'earning' && current.khairatExempt.includes(name) ? ' Those entries will then set aside 1% for Khairat.' : ''}`)) {
       apply(kind, (s) => deleteCategory(s, kind, name));
     }
   });

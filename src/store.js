@@ -31,7 +31,8 @@ export function loadState(storage) {
     parsed = null;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    safeBackup(storage, BACKUP_KEY, raw);
+    // Must throw on failure: returning defaults without a backup would let the next save overwrite the user's data.
+    storage.setItem(BACKUP_KEY, raw);
     return defaultState();
   }
   const defaults = defaultCategories();
@@ -39,7 +40,7 @@ export function loadState(storage) {
   const rawEntries = Array.isArray(parsed.entries) ? parsed.entries : [];
   const entries = rawEntries.map(cleanEntry).filter(Boolean);
   // Keep the original once if anything was dropped; never touch STORAGE_KEY here.
-  if (entries.length !== rawEntries.length && storage.getItem(BACKUP_KEY) === null) safeBackup(storage, BACKUP_KEY, raw);
+  if (entries.length !== rawEntries.length && storage.getItem(BACKUP_KEY) === null) storage.setItem(BACKUP_KEY, raw); // throws on failure: dropped entries must be kept somewhere before any save
   const upgrading = !(typeof parsed.version === 'number' && parsed.version >= 2);
   if (upgrading && storage.getItem(V1_BACKUP_KEY) === null) safeBackup(storage, V1_BACKUP_KEY, raw);
   const categories = {};
@@ -64,7 +65,7 @@ export function loadState(storage) {
   return { ...parsed, version: 2, entries, categories, khairatExempt, fundTargets };
 }
 
-// A failed backup (e.g. storage quota) must never stop the app from loading.
+// Only for the v1 upgrade copy: the upgraded state keeps every entry, so a failed copy (e.g. quota) loses nothing.
 function safeBackup(storage, key, raw) {
   try {
     storage.setItem(key, raw);
