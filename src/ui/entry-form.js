@@ -29,7 +29,7 @@ export function render(root, { state, params, commit, navigate }) {
       </label>
       <label class="field switch-row" data-switch>
         <span>Avoidable</span>
-        <input type="checkbox" role="switch" name="avoidable" data-testid="form-avoidable">
+        <input type="checkbox" role="switch" name="avoidable" aria-checked="false" data-testid="form-avoidable">
       </label>
       <label class="field">Note
         <input type="text" name="note" autocomplete="off" data-testid="form-note">
@@ -48,11 +48,12 @@ export function render(root, { state, params, commit, navigate }) {
     chips.innerHTML = state.categories[kind].map((c, i) =>
       `<label class="chip"><input type="radio" name="category" value="${escapeHtml(c)}"${i === 0 ? ' checked' : ''}><span>${escapeHtml(c)}</span></label>`).join('');
     sw.hidden = kind !== 'spend';
-    if (kind !== 'spend') form.avoidable.checked = false;
+    if (kind !== 'spend') { form.avoidable.checked = false; form.avoidable.setAttribute('aria-checked', 'false'); }
   }
   drawKind();
 
   form.addEventListener('change', (ev) => {
+    if (ev.target.name === 'avoidable') ev.target.setAttribute('aria-checked', String(ev.target.checked));
     if (ev.target.name === 'kind') {
       kind = ev.target.value;
       drawKind();

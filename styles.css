@@ -1,12 +1,12 @@
 :root {
   color-scheme: light dark;
   --bg: #f2f2f7; --card: #fff; --text: #111; --muted: #6c6c70; --line: #e5e5ea;
-  --accent: #0a84ff; --green: #1a8f3c; --red: #d70015; --track: #e9e9ee;
+  --accent: #0a84ff; --green: #1a8f3c; --red: #d70015; --track: #e9e9ee; --switch-off: #e9e9ea;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #000; --card: #1c1c1e; --text: #f2f2f7; --muted: #98989f; --line: #38383a;
-    --accent: #0a84ff; --green: #30d158; --red: #ff453a; --track: #2c2c2e;
+    --accent: #0a84ff; --green: #30d158; --red: #ff453a; --track: #2c2c2e; --switch-off: #39393d;
   }
 }
 * { box-sizing: border-box; }
@@ -60,7 +60,17 @@ a { color: inherit; text-decoration: none; }
 .field input[name=amount] { font-size: 28px; font-weight: 600; }
 .switch-row { flex-direction: row; align-items: center; justify-content: space-between; font-size: 17px; color: var(--text); min-height: 44px; }
 .switch-row[hidden] { display: none; }
-.switch-row input { width: 51px; height: 31px; accent-color: var(--accent); }
+.switch-row input {
+  -webkit-appearance: none; appearance: none; position: relative; flex: none; margin: 0; cursor: pointer;
+  width: 51px; height: 31px; border-radius: 16px; background: var(--switch-off); transition: background .2s;
+}
+.switch-row input::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%;
+  background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .3); transition: transform .2s;
+}
+.switch-row input:checked { background: #34c759; }
+.switch-row input:checked::after { transform: translateX(20px); }
+.switch-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .segmented { display: flex; background: var(--track); border-radius: 10px; padding: 2px; }
 .segmented label { flex: 1; }
 .segmented input, .chip input { position: absolute; opacity: 0; pointer-events: none; }

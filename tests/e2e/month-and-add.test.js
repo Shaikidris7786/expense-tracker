@@ -37,7 +37,7 @@ describe('month view and add form', () => {
     if (kind !== 'spend') await tid(page, `form-kind-${kind}`).click({ force: true });
     await tid(page, 'form-amount').fill(amount);
     if (category) await page.getByTestId('form-category').getByText(category, { exact: true }).click();
-    if (avoidable) await tid(page, 'form-avoidable').check({ force: true });
+    if (avoidable) await tid(page, 'form-avoidable').click();
     if (note) await tid(page, 'form-note').fill(note);
     await tid(page, 'form-save').click();
   }
@@ -116,10 +116,36 @@ describe('month view and add form', () => {
     const { context, page } = await fresh();
     await page.goto(server.url + '#/month/2026-13');
     await expectText(page, 'month-title', formatMonthHeading(thisMonth));
-    await page.goto(server.url + '#/nonsense');
-    await expectText(page, 'month-title', formatMonthHeading(thisMonth));
+    for (const bad of ['nonsense', 'constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      await page.goto(server.url + '#/month/2025-01');
+      await expectText(page, 'month-title', 'January 2025');
+      await page.goto(server.url + '#/' + bad);
+      await expectText(page, 'month-title', formatMonthHeading(thisMonth));
+    }
     await tid(page, 'settings-link').click();
     await page.getByRole('heading', { name: 'Settings' }).waitFor({ timeout: 3000 });
+    await context.close();
+  });
+
+  test('avoidable is a real switch: styled, tappable without force', async () => {
+    const { context, page } = await fresh();
+    await tid(page, 'add-button').click();
+    const sw = tid(page, 'form-avoidable');
+    assert.equal(await sw.evaluate((el) => getComputedStyle(el).appearance), 'none');
+    const box = await sw.boundingBox();
+    assert.ok(box.height >= 31 && box.width >= 44, JSON.stringify(box));
+    const hit = await sw.locator('xpath=..').boundingBox();
+    assert.ok(hit.height >= 44, 'hit area');
+    await page.screenshot({ path: 'test-results/form-switch-off.png' });
+    await sw.click();
+    assert.equal(await sw.isChecked(), true);
+    assert.equal(await sw.getAttribute('aria-checked'), 'true');
+    await page.waitForTimeout(350); // let the transition finish
+    assert.equal(await sw.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(52, 199, 89)');
+    await page.screenshot({ path: 'test-results/form-switch-on.png' });
+    await sw.click();
+    assert.equal(await sw.isChecked(), false);
+    assert.equal(await sw.getAttribute('aria-checked'), 'false');
     await context.close();
   });
 

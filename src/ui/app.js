@@ -57,7 +57,7 @@ function parseHash(hash) {
 export function render() {
   if (!root || !state) return;
   const { name, rest, query } = parseHash(location.hash);
-  const route = routes[name] || routes[''];
+  const route = Object.hasOwn(routes, name) ? routes[name] : routes[''];
   const params = route.params(rest, query);
   route.view.render(root, { state, params, commit, navigate });
   window.scrollTo(0, 0);
