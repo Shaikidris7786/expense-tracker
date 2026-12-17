@@ -85,12 +85,38 @@ describe('UX polish', () => {
     const { context, page } = await open('#/add?date=2026-12-10');
     const span = (k) => kindLabel(page, k).locator('span');
     await kindLabel(page, 'earning').click();
-    assert.equal(await color(span('earning')), rgb('#34c759'));
+    assert.equal(await color(span('earning')), rgb('#1a7f37'));
     await kindLabel(page, 'investment').click();
     assert.equal(await color(span('investment')), rgb('#af52de'));
     await kindLabel(page, 'spend').click();
     const text = await page.evaluate(() => getComputedStyle(document.body).color);
     assert.equal(await color(span('spend')), text);
+    await context.close();
+  });
+
+  test('1 earning tint in dark mode keeps the bright green', async () => {
+    const { context, page } = await open('#/add?date=2026-12-10', { scheme: 'dark' });
+    await kindLabel(page, 'earning').click();
+    assert.equal(await color(kindLabel(page, 'earning').locator('span')), rgb('#34c759'));
+    await context.close();
+  });
+
+  test('1 light mode: earning text and ring are accessible on white', async () => {
+    const { context, page } = await open('#/add?date=2026-12-10');
+    await kindLabel(page, 'earning').click();
+    const r = await kindLabel(page, 'earning').locator('span').evaluate((el) => {
+      const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const cs = getComputedStyle(el);
+      const text = cs.color.match(/\d+/g).slice(0, 3).map(Number);
+      const ring = cs.boxShadow.match(/rgb\((\d+), (\d+), (\d+)\)[^,]*inset|inset[^,]*rgb\((\d+), (\d+), (\d+)\)/);
+      const ringRgb = (ring.slice(1, 4).concat(ring.slice(4, 7))).filter(Boolean).map(Number);
+      const white = lum([255, 255, 255]);
+      const c = (rgbv) => (white + 0.05) / (lum(rgbv) + 0.05);
+      return { text: c(text), ring: c(ringRgb), bg: cs.backgroundColor };
+    });
+    assert.equal(r.bg, 'rgb(255, 255, 255)');
+    assert.ok(r.text >= 4.5, `text ${r.text}`);
+    assert.ok(r.ring >= 3, `ring ${r.ring}`);
     await context.close();
   });
 
@@ -115,7 +141,7 @@ describe('UX polish', () => {
     const toast = tid(page, 'toast');
     await toast.waitFor();
     assert.equal(await toast.getAttribute('role'), 'status');
-    assert.equal((await toast.innerText()).trim(), 'Saved');
+    await page.waitForFunction(() => document.querySelector('[data-testid=toast]')?.textContent === 'Saved');
     const [t, f, vp] = await Promise.all([toast.boundingBox(), tid(page, 'add-button').boundingBox(), page.viewportSize()]);
     assert.ok(t.y + t.height <= vp.height - 8, 'above the bottom edge');
     const overlap = t.x < f.x + f.width && t.x + t.width > f.x && t.y < f.y + f.height && t.y + t.height > f.y;
@@ -126,7 +152,7 @@ describe('UX polish', () => {
     await tid(page, 'entry-row').first().click();
     await tid(page, 'form-delete').click();
     await tid(page, 'toast').waitFor();
-    assert.equal((await tid(page, 'toast').innerText()).trim(), 'Deleted');
+    await page.waitForFunction(() => document.querySelector('[data-testid=toast]')?.textContent === 'Deleted');
     await context.close();
   });
 
@@ -175,6 +201,8 @@ describe('UX polish', () => {
     const [prev, title, next] = await Promise.all(['day-prev', 'day-title', 'day-next'].map((i) => tid(page, i).boundingBox()));
     const mid = (b) => b.y + b.height / 2;
     assert.ok(Math.abs(mid(prev) - mid(title)) < 30 && Math.abs(mid(next) - mid(title)) < 30, 'same row');
+    const vp = page.viewportSize();
+    assert.ok(Math.abs(title.x + title.width / 2 - vp.width / 2) <= 4, `title centre ${title.x + title.width / 2} vs ${vp.width / 2}`);
     const link = tid(page, 'day-back');
     assert.equal((await link.innerText()).trim(), 'December 2026');
     const lb = await link.boundingBox();
@@ -208,6 +236,17 @@ describe('UX polish', () => {
     await fresh.page.getByTestId('back-link').click();
     await fresh.page.waitForSelector('[data-testid=month-title]');
     await fresh.context.close();
+    await context.close();
+  });
+
+  test('7 settings Back ignores fallback routes', async () => {
+    const { context, page } = await open('#/month/2025-01');
+    await page.goto(server.url + '#/day/garbage');
+    await page.waitForSelector('[data-testid=month-title]');
+    await tid(page, 'settings-link').click();
+    await tid(page, 'back-link').click();
+    await waitHash(page, /#\/month\/2025-01/);
+    assert.equal(await tid(page, 'month-title').innerText(), 'January 2025');
     await context.close();
   });
 

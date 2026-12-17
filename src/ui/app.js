@@ -77,7 +77,7 @@ export function render() {
     route = routes[''];
     params = route.params();
   }
-  if (route === routes[''] || route === routes.month) lastMonthHash = location.hash || '#/';
+  if (name === '' || (name === 'month' && MONTH_RE.test(rest))) lastMonthHash = location.hash || '#/';
   route.view.render(root, { state, params, commit, navigate });
   window.scrollTo(0, 0);
 }

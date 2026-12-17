@@ -1,12 +1,12 @@
 :root {
   color-scheme: light dark;
   --bg: #f2f2f7; --card: #fff; --text: #111; --muted: #6c6c70; --line: #e5e5ea;
-  --accent: #0a84ff; --green: #1a8f3c; --red: #d70015; --track: #e9e9ee; --switch-off: #e9e9ea;
+  --accent: #0a84ff; --earn-kind: #1a7f37; --green: #1a8f3c; --red: #d70015; --track: #e9e9ee; --switch-off: #e9e9ea;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #000; --card: #1c1c1e; --text: #f2f2f7; --muted: #98989f; --line: #38383a;
-    --accent: #0a84ff; --green: #30d158; --red: #ff453a; --track: #2c2c2e; --switch-off: #39393d;
+    --accent: #0a84ff; --earn-kind: #34c759; --green: #30d158; --red: #ff453a; --track: #2c2c2e; --switch-off: #39393d;
   }
 }
 * { box-sizing: border-box; }
@@ -89,7 +89,7 @@ a { color: inherit; text-decoration: none; }
 .segmented span { color: var(--text); display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 8px; font-size: 15px; }
 .segmented label { position: relative; }
 .segmented input:checked + span { background: var(--card); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .2), inset 0 0 0 2px var(--kind, var(--text)); }
-.segmented input[value=earning]:checked + span { color: #34c759; --kind: #34c759; }
+.segmented input[value=earning]:checked + span { color: var(--earn-kind); --kind: var(--earn-kind); }
 .segmented input[value=investment]:checked + span { color: #af52de; --kind: #af52de; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--bg); color: var(--text); font-size: 15px; box-shadow: inset 0 0 0 1px var(--line); }
@@ -131,3 +131,5 @@ button.link.danger-text { color: #ff3b30; }
 
 .card .field + .field, .card .field + button.secondary, .card textarea + button.secondary { margin-top: 12px; }
 .card button.secondary { margin-top: 12px; }
+.nav-spacer { flex: none; width: 44px; }
+.form .field + .field { margin-top: 0; }

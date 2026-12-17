@@ -9,8 +9,9 @@ export function showToast(message) {
   el.className = 'toast';
   el.setAttribute('role', 'status');
   el.dataset.testid = 'toast';
-  el.textContent = message;
   document.body.appendChild(el);
+  // Text goes in after insertion so screen readers announce the live region.
+  setTimeout(() => { el.textContent = message; }, 0);
   timer = setTimeout(() => {
     el.classList.add('out');
     timer = setTimeout(() => el.remove(), 300);

@@ -9,6 +9,7 @@ export function render(root, { state, params, navigate }) {
   const s = daySummary(state.entries, iso);
   root.innerHTML = `<section class="screen">
     <header class="bar day">
+      <span class="nav-spacer" aria-hidden="true"></span>
       <a class="nav" href="#/day/${shiftDay(iso, -1)}" data-testid="day-prev" aria-label="Previous day">‹</a>
       <div class="title-block">
         <h1 data-testid="day-title">${formatDayHeading(iso)}</h1>
