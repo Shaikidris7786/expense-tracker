@@ -8,6 +8,8 @@ export function renderEntryRow(e, { from } = {}) {
   let amount;
   if (e.kind === 'earning') amount = `<span class="amt earn">+${formatINR(e.amount)}</span>`;
   else if (e.kind === 'investment') amount = `<span class="amt invest"><small>Invested</small> ${formatINR(e.amount)}</span>`;
+  else if (e.kind === 'saving') amount = `<span class="amt saving"><small>Saved</small> ${formatINR(e.amount)}</span>`;
+  else if (e.kind === 'khairat') amount = `<span class="amt khairat"><small>Khairat</small> ${formatINR(e.amount)}</span>`;
   else amount = `<span class="amt">${formatINR(e.amount)}</span>`;
   const note = e.note ? ` <span class="note">· ${escapeHtml(e.note)}</span>` : '';
   const query = from ? `?from=${encodeURIComponent(from)}` : '';

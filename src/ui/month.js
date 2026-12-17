@@ -7,7 +7,7 @@ import { jumpButton } from './jump.js';
 
 export function render(root, { state, params, navigate }) {
   const ym = params.month;
-  const s = monthSummary(state.entries, ym);
+  const s = monthSummary(state.entries, ym, state.khairatExempt);
   const free = formatINR(s.free);
   const freeClass = s.free < 0 ? ' neg' : '';
   const bars = s.byCategory.map((c) => {

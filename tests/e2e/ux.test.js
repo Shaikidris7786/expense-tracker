@@ -57,7 +57,7 @@ describe('UX polish', () => {
 
   test('1 kind and category are visible-labelled radio groups, tappable without force, arrow keys work', async () => {
     const { context, page } = await open('#/add?date=2026-12-10');
-    for (const k of ['spend', 'earning', 'investment']) {
+    for (const k of ['spend', 'earning', 'investment', 'saving', 'khairat']) {
       assert.equal(await tid(page, `form-kind-${k}`).getAttribute('type'), 'radio');
     }
     const groups = page.getByRole('radiogroup');
@@ -87,7 +87,7 @@ describe('UX polish', () => {
     await kindLabel(page, 'earning').click();
     assert.equal(await color(span('earning')), rgb('#1a7f37'));
     await kindLabel(page, 'investment').click();
-    assert.equal(await color(span('investment')), rgb('#af52de'));
+    assert.equal(await color(span('investment')), rgb('#8e44ad'));
     await kindLabel(page, 'spend').click();
     const text = await page.evaluate(() => getComputedStyle(document.body).color);
     assert.equal(await color(span('spend')), text);
@@ -254,7 +254,7 @@ describe('UX polish', () => {
   async function checkTargets(page, label) {
     const bad = await page.evaluate(() => {
       const out = [];
-      const sel = 'a, button, label.chip, .segmented label, .switch-row, .jump';
+      const sel = 'a, button, label.chip, .segmented label, .segmented span, .switch-row, .jump';
       for (const el of document.querySelectorAll(sel)) {
         const r = el.getBoundingClientRect();
         if (r.width === 0 && r.height === 0) continue;

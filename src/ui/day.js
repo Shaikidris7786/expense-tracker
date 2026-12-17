@@ -6,7 +6,7 @@ import { jumpButton } from './jump.js';
 
 export function render(root, { state, params, navigate }) {
   const iso = params.date;
-  const s = daySummary(state.entries, iso);
+  const s = daySummary(state.entries, iso, state.khairatExempt);
   root.innerHTML = `<section class="screen">
     <header class="bar day">
       <span class="nav-spacer" aria-hidden="true"></span>
