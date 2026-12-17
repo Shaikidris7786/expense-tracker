@@ -2,6 +2,7 @@ import { isValidISODate } from './dates.js';
 
 export const STORAGE_KEY = 'expenses.v1';
 export const BACKUP_KEY = 'expenses.corrupt-backup';
+export const V1_BACKUP_KEY = 'expenses.v1-backup';
 export const KINDS = ['earning', 'spend', 'investment', 'saving', 'khairat'];
 export const FALLBACK = { spend: 'Miscellaneous', earning: 'Other', investment: 'Other', saving: 'General savings', khairat: 'Other' };
 const DEFAULT_EXEMPT = ['Refund', 'Loan repaid'];
@@ -40,6 +41,7 @@ export function loadState(storage) {
   // Keep the original once if anything was dropped; never touch STORAGE_KEY here.
   if (entries.length !== rawEntries.length && storage.getItem(BACKUP_KEY) === null) storage.setItem(BACKUP_KEY, raw);
   const upgrading = !(typeof parsed.version === 'number' && parsed.version >= 2);
+  if (upgrading && storage.getItem(V1_BACKUP_KEY) === null) storage.setItem(V1_BACKUP_KEY, raw);
   const categories = {};
   for (const kind of KINDS) {
     const list = Array.isArray(cats[kind]) ? cats[kind].filter((c) => typeof c === 'string') : defaults[kind];
@@ -164,7 +166,7 @@ export function renameCategory(state, kind, oldName, newName) {
   if (kind === 'earning' && Array.isArray(state.khairatExempt)) {
     next.khairatExempt = state.khairatExempt.map((c) => (c === oldName ? n : c));
   }
-  if (kind === 'saving' && state.fundTargets && oldName in state.fundTargets) {
+  if (kind === 'saving' && state.fundTargets && Object.hasOwn(state.fundTargets, oldName)) {
     const { [oldName]: target, ...rest } = state.fundTargets;
     next.fundTargets = { ...rest, [n]: target };
   }
@@ -180,7 +182,7 @@ export function deleteCategory(state, kind, name) {
   if (kind === 'earning' && Array.isArray(state.khairatExempt)) {
     next.khairatExempt = state.khairatExempt.filter((c) => c !== name);
   }
-  if (kind === 'saving' && state.fundTargets && name in state.fundTargets) {
+  if (kind === 'saving' && state.fundTargets && Object.hasOwn(state.fundTargets, name)) {
     const { [name]: _dropped, ...rest } = state.fundTargets;
     next.fundTargets = rest;
   }

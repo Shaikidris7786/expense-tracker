@@ -1,11 +1,12 @@
-import { addCategory, renameCategory, deleteCategory, FALLBACK } from '../store.js';
+import { addCategory, renameCategory, deleteCategory, setFundTarget, setKhairatExempt, FALLBACK } from '../store.js';
 import { toCSV } from '../csv.js';
 import { planImport, applyImport } from '../importer.js';
-import { formatINR } from '../money.js';
+import { formatINR, parseAmount } from '../money.js';
 import { todayISO } from '../dates.js';
 import { escapeHtml } from './html.js';
+import { showToast } from './toast.js';
 
-const KINDS = [['spend', 'Spend'], ['earning', 'Earning'], ['investment', 'Investment']];
+const KINDS = [['spend', 'Spend'], ['earning', 'Earning'], ['investment', 'Investment'], ['saving', 'Saving'], ['khairat', 'Khairat']];
 
 async function exportCSV(entries) {
   const file = new File([toCSV(entries)], `expenses-${todayISO()}.csv`, { type: 'text/csv' });
@@ -57,6 +58,16 @@ export function render(root, { state, commit, params }) {
       <p class="status" role="status" data-testid="import-status" hidden></p>
       <div data-slot="preview"></div>
     </div>
+    <div class="card pad" data-testid="funds-settings">
+      <h2>Savings funds</h2>
+      <p class="help">Set an optional monthly target for each fund. Each month starts afresh.</p>
+      <div data-slot="funds"></div>
+    </div>
+    <div class="card pad" data-testid="khairat-settings">
+      <h2>Khairat</h2>
+      <p class="help">Switch on the earnings that put 1% into the Khairat fund.</p>
+      <div data-slot="khairat"></div>
+    </div>
     <div class="card pad">
       <h2>Categories</h2>
       <div data-slot="categories"></div>
@@ -69,6 +80,8 @@ export function render(root, { state, commit, params }) {
   const status = q('[data-testid=import-status]');
   const previewSlot = q('[data-slot=preview]');
   const catSlot = q('[data-slot=categories]');
+  const fundSlot = q('[data-slot=funds]');
+  const khairatSlot = q('[data-slot=khairat]');
 
   q('[data-testid=export-button]').addEventListener('click', () => exportCSV(current.entries));
 
@@ -85,12 +98,12 @@ export function render(root, { state, commit, params }) {
   function drawPreview() {
     if (!plan) { previewSlot.innerHTML = ''; return; }
     const chosen = includeDupes ? [...plan.rows, ...plan.duplicates] : plan.rows;
-    const totals = { earning: 0, spend: 0, investment: 0 };
-    for (const r of chosen) totals[r.kind] += r.amount;
+    const totals = { earning: 0, spend: 0, investment: 0, saving: 0, khairat: 0 };
+    for (const r of chosen) totals[r.kind] = (totals[r.kind] || 0) + r.amount;
     const n = chosen.length;
     previewSlot.innerHTML = `<div class="preview" data-testid="import-preview">
       <p><strong>${n} to add</strong></p>
-      <p>Earned ${escapeHtml(formatINR(totals.earning))} · Spent ${escapeHtml(formatINR(totals.spend))} · Invested ${escapeHtml(formatINR(totals.investment))}</p>
+      <p>Earned ${escapeHtml(formatINR(totals.earning))} · Spent ${escapeHtml(formatINR(totals.spend))} · Invested ${escapeHtml(formatINR(totals.investment))} · Saved ${escapeHtml(formatINR(totals.saving))} · Khairat ${escapeHtml(formatINR(totals.khairat))}</p>
       ${plan.newCategories.length ? `<p>New categories: ${plan.newCategories.map((c) => `${escapeHtml(c.name)} (${escapeHtml(c.kind)})`).join(', ')}</p>` : ''}
       ${plan.duplicates.length ? `<p>${plural(plan.duplicates.length, 'likely duplicate', 'likely duplicates')}</p>
         <label class="field switch-row"><span>Include duplicates</span>
@@ -138,7 +151,7 @@ export function render(root, { state, commit, params }) {
     text.value = '';
     file.value = '';
     clearPreview();
-    drawCategories();
+    drawAll();
     showStatus(`Added ${plural(added, 'entry', 'entries')}`);
   });
 
@@ -163,6 +176,97 @@ export function render(root, { state, commit, params }) {
     focusKind = null;
   }
 
+  // ---- Savings funds ----
+  const rupees = (paise) => (paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2));
+  function drawFunds() {
+    const list = current.categories.saving;
+    fundSlot.innerHTML = `<ul class="cat-list">
+      ${list.map((name, i) => `<li class="cat-item fund-item" data-name="${escapeHtml(name)}" data-index="${i}">
+        <span class="cat-name">${escapeHtml(name)}</span>
+        <input type="text" inputmode="decimal" autocomplete="off" placeholder="No target" aria-label="Monthly target for ${escapeHtml(name)}" class="fund-target" data-testid="fund-target-${i}" value="${current.fundTargets[name] ? escapeHtml(rupees(current.fundTargets[name])) : ''}">
+        <button type="button" class="link" data-action="rename" data-kind="saving">Rename</button>
+        ${name === FALLBACK.saving ? '' : '<button type="button" class="link danger-text" data-action="delete" data-kind="saving">Delete</button>'}
+      </li>`).join('')}
+    </ul>
+    <form class="cat-add" data-kind="fund">
+      <input type="text" autocomplete="off" placeholder="New fund" aria-label="New fund" value="${escapeHtml(drafts.fund || '')}" data-testid="fund-add">
+      <button type="submit" data-testid="fund-add-button">Add</button>
+    </form>
+    <p class="error" role="alert"${sectionErrors.fund ? '' : ' hidden'}>${escapeHtml(sectionErrors.fund || '')}</p>`;
+    if (focusKind === 'fund') fundSlot.querySelector('[data-testid=fund-add]')?.focus();
+    if (focusKind === 'fund') focusKind = null;
+  }
+
+  function showFundError(msg) {
+    sectionErrors.fund = msg;
+    const p = fundSlot.querySelector('p.error');
+    p.textContent = msg;
+    p.hidden = !msg;
+  }
+
+  // Saves without redrawing, so a tap on a neighbouring button is never lost.
+  fundSlot.addEventListener('change', (ev) => {
+    const input = ev.target.closest('input.fund-target');
+    if (!input) return;
+    const name = input.closest('li').dataset.name;
+    const raw = input.value.trim();
+    const paise = /^[0₹,\s.]*$/.test(raw) ? 0 : parseAmount(raw);
+    if (paise === null) { showFundError('Enter a target like 5000 or 5000.50, or leave it empty.'); return; }
+    try {
+      const next = setFundTarget(current, name, paise);
+      commit(next, { rerender: false });
+      current = next;
+    } catch (err) { showFundError(err.message); return; }
+    showFundError('');
+    input.value = paise ? rupees(paise) : '';
+    showToast('Saved');
+  });
+  fundSlot.addEventListener('input', (ev) => {
+    if (ev.target.dataset.testid === 'fund-add') drafts.fund = ev.target.value;
+  });
+  fundSlot.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    apply('fund', (s) => addCategory(s, 'saving', drafts.fund || ''), true);
+  });
+  fundSlot.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-action]');
+    if (!btn) return;
+    const name = btn.closest('li').dataset.name;
+    if (btn.dataset.action === 'rename') {
+      const next = prompt('Rename category', name);
+      if (next === null || next === name) return;
+      apply('fund', (s) => renameCategory(s, 'saving', name, next));
+    } else if (confirm(`Delete "${name}"? Its entries move to ${FALLBACK.saving}.`)) {
+      apply('fund', (s) => deleteCategory(s, 'saving', name));
+    }
+  });
+
+  // ---- Khairat switches ----
+  function drawKhairat() {
+    khairatSlot.innerHTML = current.categories.earning.map((name, i) => `<label class="field switch-row">
+      <span>${escapeHtml(name)}</span>
+      <input type="checkbox" role="switch" data-testid="khairat-switch-${i}" data-name="${escapeHtml(name)}" aria-checked="${!current.khairatExempt.includes(name)}"${current.khairatExempt.includes(name) ? '' : ' checked'}>
+    </label>`).join('');
+  }
+  khairatSlot.addEventListener('change', (ev) => {
+    const input = ev.target.closest('input[data-name]');
+    if (!input) return;
+    try {
+      const next = setKhairatExempt(current, input.dataset.name, !input.checked);
+      commit(next, { rerender: false });
+      current = next;
+      input.setAttribute('aria-checked', String(input.checked));
+    } catch {
+      drawKhairat();
+    }
+  });
+
+  function drawAll() {
+    drawCategories();
+    drawFunds();
+    drawKhairat();
+  }
+
   // Run a store operation; show its error inline, otherwise save and redraw.
   function apply(kind, op, adding = false) {
     try {
@@ -176,7 +280,7 @@ export function render(root, { state, commit, params }) {
       sectionErrors[kind] = err.message;
       if (adding) focusKind = kind;
     }
-    drawCategories();
+    drawAll();
   }
 
   catSlot.addEventListener('input', (ev) => {
@@ -202,5 +306,5 @@ export function render(root, { state, commit, params }) {
     }
   });
 
-  drawCategories();
+  drawAll();
 }

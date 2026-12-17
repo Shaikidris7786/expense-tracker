@@ -14,7 +14,7 @@ function amountText(paise) {
 export function render(root, { state, params, commit }) {
   const entry = params.entry || null;
   const date = entry ? entry.date : params.date || todayISO();
-  let kind = entry ? entry.kind : (params.kind in KIND_LABELS ? params.kind : 'spend');
+  let kind = entry ? entry.kind : (Object.hasOwn(KIND_LABELS, params.kind) ? params.kind : 'spend');
   let category = entry ? entry.category : null;
   const origin = (d) => (params.from === 'day' ? `#/day/${d}` : `#/month/${monthOf(d)}`);
   // Leave the form for good: replace it in history so Back skips the stale form.

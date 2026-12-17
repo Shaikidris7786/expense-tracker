@@ -36,6 +36,8 @@ a { color: inherit; text-decoration: none; }
 .tile .label { color: var(--muted); font-size: 13px; }
 .tile .value { max-width: 100%; overflow-wrap: anywhere; font-size: clamp(16px, 5.2vw, 22px); font-weight: 600; font-variant-numeric: tabular-nums; }
 .earn { color: var(--green); }
+.amt.saving { color: var(--saving-kind); }
+.amt.khairat { color: var(--khairat-kind); }
 .neg { color: var(--red); }
 .avoidable-line { margin: 8px 4px 12px; color: var(--muted); }
 .avoidable-line strong { color: var(--text); }
@@ -152,3 +154,8 @@ a.khairat-card { display: block; color: var(--text); text-decoration: none; padd
 .fund-met { color: var(--green); font-weight: 700; }
 .khairat-month h2 { margin: 8px 0 0; }
 .khairat-month .kv { min-height: 44px; }
+
+.fund-item { flex-wrap: wrap; padding: 4px 0; }
+.fund-item .cat-name { flex: 1 1 100%; }
+.fund-item .fund-target { flex: 1; min-width: 0; width: auto; }
+.fund-target { font: inherit; font-size: 17px; color: var(--text); background: var(--bg); border: 0; border-radius: 10px; padding: 10px 12px; min-height: 44px; }

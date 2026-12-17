@@ -362,3 +362,26 @@ test('addEntry accepts saving and khairat, forcing avoidable false', () => {
   assert.equal(kh.avoidable, false);
   assert.throws(() => addEntry(defaultState(), { date: '2026-12-17', kind: 'gift', category: 'x', amount: 1 }), /earning, spend, investment, saving or khairat/);
 });
+
+test('rename and delete of a saving category named like an Object.prototype key leave fundTargets clean', () => {
+  const st = loadState(fakeStorage());
+  const s1 = addCategory(st, 'saving', 'constructor');
+  const renamed = renameCategory(s1, 'saving', 'constructor', 'Trip');
+  assert.deepEqual(renamed.fundTargets, {});
+  const deleted = deleteCategory(s1, 'saving', 'constructor');
+  assert.deepEqual(deleted.fundTargets, {});
+});
+
+test('v1 upgrade copies the raw JSON to expenses.v1-backup once, only if absent', () => {
+  const raw = JSON.stringify(v1Default());
+  const s = fakeStorage({ [STORAGE_KEY]: raw });
+  loadState(s);
+  assert.equal(s.data['expenses.v1-backup'], raw);
+  assert.equal(s.data[STORAGE_KEY], raw);
+  const s2 = fakeStorage({ [STORAGE_KEY]: raw, 'expenses.v1-backup': 'older' });
+  loadState(s2);
+  assert.equal(s2.data['expenses.v1-backup'], 'older');
+  const s3 = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ ...v1Default(), version: 2 }) });
+  loadState(s3);
+  assert.ok(!('expenses.v1-backup' in s3.data));
+});
