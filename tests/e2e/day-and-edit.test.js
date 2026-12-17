@@ -122,7 +122,7 @@ describe('day view, edit and delete', () => {
   test('spend to investment drops avoidable and counts as invested', async () => {
     const { context, page } = await open();
     await page.locator('[data-testid=entry-row][data-id=a]').click();
-    await tid(page, 'form-kind-investment').click({ force: true });
+    await page.locator('label:has([data-testid=form-kind-investment])').click();
     assert.equal(await page.locator('[data-testid=form-category] input:checked').inputValue(), 'Stocks');
     await tid(page, 'form-save').click();
     await expectText(page, 'total-avoidable', '₹0');

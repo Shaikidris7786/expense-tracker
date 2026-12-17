@@ -2,6 +2,7 @@ import { parseAmount } from '../money.js';
 import { addEntry, updateEntry, deleteEntry } from '../store.js';
 import { todayISO, monthOf } from '../dates.js';
 import { escapeHtml } from './html.js';
+import { showToast } from './toast.js';
 
 const KIND_LABELS = { spend: 'Spend', earning: 'Earning', investment: 'Investment' };
 
@@ -25,14 +26,17 @@ export function render(root, { state, params, commit }) {
       <h1>${entry ? 'Edit entry' : 'New entry'}</h1>
     </header>
     <form class="card form" novalidate>
-      <div class="segmented" role="radiogroup" aria-label="Kind">
-        ${Object.keys(KIND_LABELS).map((k) => `<label><input type="radio" name="kind" value="${k}" data-testid="form-kind-${k}"${k === kind ? ' checked' : ''}><span>${KIND_LABELS[k]}</span></label>`).join('')}
+      <div class="field">
+        <span class="field-label" id="kind-label">Kind</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="kind-label">
+          ${Object.keys(KIND_LABELS).map((k) => `<label><input type="radio" name="kind" value="${k}" data-testid="form-kind-${k}"${k === kind ? ' checked' : ''}><span>${KIND_LABELS[k]}</span></label>`).join('')}
+        </div>
       </div>
       <label class="field">Amount
-        <input type="text" name="amount" inputmode="decimal" autocomplete="off" placeholder="0" data-testid="form-amount"${entry ? ` value="${amountText(entry.amount)}"` : ''}>
+        <span class="amount-input"><span class="prefix" aria-hidden="true" data-testid="form-amount-prefix">₹</span><input type="text" name="amount" inputmode="decimal" autocomplete="off" placeholder="0" data-testid="form-amount"${entry ? ` value="${amountText(entry.amount)}"` : ''}></span>
       </label>
-      <div class="field">Category
-        <div class="chips" data-testid="form-category"></div>
+      <div class="field"><span class="field-label" id="category-label">Category</span>
+        <div class="chips" role="radiogroup" aria-labelledby="category-label" data-testid="form-category"></div>
       </div>
       <label class="field">Date
         <input type="date" name="date" value="${escapeHtml(date)}" data-testid="form-date">
@@ -98,6 +102,7 @@ export function render(root, { state, params, commit }) {
     try {
       const next = entry ? updateEntry(state, entry.id, fields) : addEntry(state, fields);
       commit(next, { rerender: false });
+      showToast('Saved');
       leave(fields.date);
     } catch (e) {
       error.textContent = e.message;
@@ -114,6 +119,7 @@ export function render(root, { state, params, commit }) {
       error.hidden = false;
       return;
     }
+    showToast('Deleted');
     leave(entry.date);
   });
 

@@ -34,7 +34,7 @@ describe('month view and add form', () => {
 
   async function add(page, { kind, amount, category, avoidable, note }) {
     await tid(page, 'add-button').click();
-    if (kind !== 'spend') await tid(page, `form-kind-${kind}`).click({ force: true });
+    if (kind !== 'spend') await page.locator(`label:has([data-testid=form-kind-${kind}])`).click();
     await tid(page, 'form-amount').fill(amount);
     if (category) await page.getByTestId('form-category').getByText(category, { exact: true }).click();
     if (avoidable) await tid(page, 'form-avoidable').click();
@@ -67,7 +67,7 @@ describe('month view and add form', () => {
     const { context, page } = await fresh();
     await add(page, { kind: 'spend', amount: '1,250' });
     await tid(page, 'add-button').click();
-    await tid(page, 'form-kind-earning').click({ force: true });
+    await page.locator('label:has([data-testid=form-kind-earning])').click();
     assert.equal(await tid(page, 'form-avoidable').isVisible(), false);
     await tid(page, 'form-amount').fill('85000');
     await page.getByTestId('form-category').getByText('Salary', { exact: true }).click();

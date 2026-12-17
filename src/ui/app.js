@@ -7,6 +7,8 @@ import * as settings from './settings.js';
 
 let state = null;
 let root = null;
+// Where settings' Back returns to: the last month the user was viewing.
+let lastMonthHash = '#/';
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -53,7 +55,7 @@ const routes = {
       return entry ? { entry, from: q.get('from') === 'day' ? 'day' : '' } : null;
     },
   },
-  settings: { view: settings, params: () => ({}) },
+  settings: { view: settings, params: () => ({ back: lastMonthHash }) },
 };
 
 function safeDecode(s) {
@@ -75,6 +77,7 @@ export function render() {
     route = routes[''];
     params = route.params();
   }
+  if (route === routes[''] || route === routes.month) lastMonthHash = location.hash || '#/';
   route.view.render(root, { state, params, commit, navigate });
   window.scrollTo(0, 0);
 }

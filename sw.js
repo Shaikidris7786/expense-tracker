@@ -1,7 +1,7 @@
 // RULE: bump CACHE (expenses-v1 -> expenses-v2 ...) whenever ANY app file changes,
 // otherwise installed copies keep serving the old cached files.
 // Keep ASSETS in sync with the repo (tests/unit/sw-assets.test.js checks it).
-const CACHE = 'expenses-v1';
+const CACHE = 'expenses-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -22,8 +22,10 @@ const ASSETS = [
   './src/ui/entry-form.js',
   './src/ui/entry-row.js',
   './src/ui/html.js',
+  './src/ui/jump.js',
   './src/ui/month.js',
   './src/ui/settings.js',
+  './src/ui/toast.js',
 ];
 
 self.addEventListener('install', (event) => {

@@ -30,7 +30,7 @@ async function exportCSV(entries) {
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-export function render(root, { state, commit }) {
+export function render(root, { state, commit, params }) {
   let current = state;
   let plan = null;
   let includeDupes = false;
@@ -39,7 +39,7 @@ export function render(root, { state, commit }) {
   let focusKind = null;
 
   root.innerHTML = `<section class="screen">
-    <header class="bar"><a class="back" href="#/" data-testid="back-link">‹ Back</a><h1>Settings</h1></header>
+    <header class="bar"><a class="back" href="${escapeHtml(params.back || '#/')}" data-testid="back-link">‹ Back</a><h1>Settings</h1></header>
     <div class="card pad">
       <h2>Back up</h2>
       <p class="help">Your entries live only on this phone. Back up regularly — deleting the app deletes them.</p>
