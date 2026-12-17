@@ -384,7 +384,7 @@ describe('Settings: savings funds, Khairat switches, upgrade', () => {
     await tid(page, 'import-text').fill('date,kind,category,amount,avoidable,note\n2026-12-01,saving,General savings,500,,\n2026-12-02,khairat,Welfare,200,,');
     await page.getByRole('button', { name: 'Preview' }).click();
     const t = await tid(page, 'import-preview').innerText();
-    assert.ok(t.includes('Saved ₹500') && t.includes('Khairat ₹200'), t);
+    assert.ok(t.includes('Saved ₹500') && t.includes('Khairat given ₹200'), t);
     assert.ok(!t.includes('NaN'), t);
     await context.close();
   });

@@ -103,7 +103,7 @@ export function render(root, { state, commit, params }) {
     const n = chosen.length;
     previewSlot.innerHTML = `<div class="preview" data-testid="import-preview">
       <p><strong>${n} to add</strong></p>
-      <p>Earned ${escapeHtml(formatINR(totals.earning))} · Spent ${escapeHtml(formatINR(totals.spend))} · Invested ${escapeHtml(formatINR(totals.investment))} · Saved ${escapeHtml(formatINR(totals.saving))} · Khairat ${escapeHtml(formatINR(totals.khairat))}</p>
+      <p>Earned ${escapeHtml(formatINR(totals.earning))} · Spent ${escapeHtml(formatINR(totals.spend))} · Invested ${escapeHtml(formatINR(totals.investment))} · Saved ${escapeHtml(formatINR(totals.saving))} · Khairat given ${escapeHtml(formatINR(totals.khairat))}</p>
       ${plan.newCategories.length ? `<p>New categories: ${plan.newCategories.map((c) => `${escapeHtml(c.name)} (${escapeHtml(c.kind)})`).join(', ')}</p>` : ''}
       ${plan.duplicates.length ? `<p>${plural(plan.duplicates.length, 'likely duplicate', 'likely duplicates')}</p>
         <label class="field switch-row"><span>Include duplicates</span>
@@ -301,7 +301,7 @@ export function render(root, { state, commit, params }) {
       const next = prompt('Rename category', name);
       if (next === null || next === name) return;
       apply(kind, (s) => renameCategory(s, kind, name, next));
-    } else if (confirm(`Delete "${name}"? Its entries move to ${FALLBACK[kind]}.`)) {
+    } else if (confirm(`Delete "${name}"? Its entries move to ${FALLBACK[kind]}.${kind === 'earning' && current.khairatExempt.includes(name) ? ' Its entries move to Other and will start setting aside 1% for Khairat.' : ''}`)) {
       apply(kind, (s) => deleteCategory(s, kind, name));
     }
   });

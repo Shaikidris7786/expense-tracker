@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   STORAGE_KEY, BACKUP_KEY, KINDS, FALLBACK, defaultState, loadState, saveState,
   addEntry, updateEntry, deleteEntry, addCategory, renameCategory, deleteCategory,
-  setFundTarget, setKhairatExempt,
+  setFundTarget, setKhairatExempt, V1_BACKUP_KEY,
 } from '../../src/store.js';
 
 function fakeStorage(initial = {}) {
@@ -384,4 +384,29 @@ test('v1 upgrade copies the raw JSON to expenses.v1-backup once, only if absent'
   const s3 = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ ...v1Default(), version: 2 }) });
   loadState(s3);
   assert.ok(!('expenses.v1-backup' in s3.data));
+});
+
+test('a failing backup write never stops loadState; migrated state is still returned', () => {
+  const raw = JSON.stringify(v1Default());
+  const s = fakeStorage({ [STORAGE_KEY]: raw });
+  const origSetItem = s.setItem;
+  s.setItem = (k, v) => {
+    if (k === V1_BACKUP_KEY || k === BACKUP_KEY) throw new Error('QuotaExceededError');
+    origSetItem(k, v);
+  };
+  const state = loadState(s);
+  assert.equal(state.version, 2);
+  assert.ok(state.categories.earning.includes('Refund'));
+  assert.equal(s.data[STORAGE_KEY], raw);
+});
+
+test('a fund named "__proto__" keeps its target through save and reload', () => {
+  let st = addCategory(defaultState(), 'saving', '__proto__');
+  st = setFundTarget(st, '__proto__', 5000);
+  const s = fakeStorage();
+  saveState(s, st);
+  const reloaded = loadState(s);
+  assert.equal(Object.getPrototypeOf(reloaded.fundTargets), Object.prototype);
+  assert.ok(Object.keys(reloaded.fundTargets).includes('__proto__'));
+  assert.equal(Object.getOwnPropertyDescriptor(reloaded.fundTargets, '__proto__').value, 5000);
 });

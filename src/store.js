@@ -31,7 +31,7 @@ export function loadState(storage) {
     parsed = null;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    storage.setItem(BACKUP_KEY, raw);
+    safeBackup(storage, BACKUP_KEY, raw);
     return defaultState();
   }
   const defaults = defaultCategories();
@@ -39,9 +39,9 @@ export function loadState(storage) {
   const rawEntries = Array.isArray(parsed.entries) ? parsed.entries : [];
   const entries = rawEntries.map(cleanEntry).filter(Boolean);
   // Keep the original once if anything was dropped; never touch STORAGE_KEY here.
-  if (entries.length !== rawEntries.length && storage.getItem(BACKUP_KEY) === null) storage.setItem(BACKUP_KEY, raw);
+  if (entries.length !== rawEntries.length && storage.getItem(BACKUP_KEY) === null) safeBackup(storage, BACKUP_KEY, raw);
   const upgrading = !(typeof parsed.version === 'number' && parsed.version >= 2);
-  if (upgrading && storage.getItem(V1_BACKUP_KEY) === null) storage.setItem(V1_BACKUP_KEY, raw);
+  if (upgrading && storage.getItem(V1_BACKUP_KEY) === null) safeBackup(storage, V1_BACKUP_KEY, raw);
   const categories = {};
   for (const kind of KINDS) {
     const list = Array.isArray(cats[kind]) ? cats[kind].filter((c) => typeof c === 'string') : defaults[kind];
@@ -58,10 +58,24 @@ export function loadState(storage) {
   const fundTargets = {};
   if (parsed.fundTargets && typeof parsed.fundTargets === 'object' && !Array.isArray(parsed.fundTargets)) {
     for (const [name, v] of Object.entries(parsed.fundTargets)) {
-      if (Number.isInteger(v) && v >= 0) fundTargets[name] = v;
+      if (Number.isInteger(v) && v >= 0) setOwn(fundTargets, name, v);
     }
   }
   return { ...parsed, version: 2, entries, categories, khairatExempt, fundTargets };
+}
+
+// A failed backup (e.g. storage quota) must never stop the app from loading.
+function safeBackup(storage, key, raw) {
+  try {
+    storage.setItem(key, raw);
+  } catch {
+    // Ignore: the original data is still in STORAGE_KEY.
+  }
+}
+
+// Define an own property so user-supplied names such as "__proto__" are stored as data, not as a prototype change.
+function setOwn(obj, name, value) {
+  Object.defineProperty(obj, name, { value, enumerable: true, writable: true, configurable: true });
 }
 
 // Add each missing name before `anchor` (or at the end if there is no anchor).
@@ -168,7 +182,8 @@ export function renameCategory(state, kind, oldName, newName) {
   }
   if (kind === 'saving' && state.fundTargets && Object.hasOwn(state.fundTargets, oldName)) {
     const { [oldName]: target, ...rest } = state.fundTargets;
-    next.fundTargets = { ...rest, [n]: target };
+    next.fundTargets = { ...rest };
+    setOwn(next.fundTargets, n, target);
   }
   return next;
 }
@@ -192,7 +207,9 @@ export function deleteCategory(state, kind, name) {
 export function setFundTarget(state, name, paise) {
   if (!state.categories.saving.includes(name)) throw new Error(`Unknown saving category: ${name}`);
   if (!Number.isInteger(paise) || paise < 0) throw new Error('Target must be a whole number of paise, zero or more.');
-  return { ...state, fundTargets: { ...state.fundTargets, [name]: paise } };
+  const fundTargets = { ...state.fundTargets };
+  setOwn(fundTargets, name, paise);
+  return { ...state, fundTargets };
 }
 
 export function setKhairatExempt(state, name, exempt) {
