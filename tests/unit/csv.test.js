@@ -78,7 +78,7 @@ test('errors carry physical line numbers and good rows survive', () => {
   const r = parseCSV(text);
   assert.deepEqual(r.errors, [
     { line: 2, reason: 'date must be YYYY-MM-DD' },
-    { line: 3, reason: 'kind must be earning, spend or investment' },
+    { line: 3, reason: 'kind must be earning, spend, investment, saving or khairat' },
     { line: 4, reason: 'amount must be a positive number with at most 2 decimals' },
     { line: 5, reason: 'category is required' },
   ]);
@@ -123,4 +123,26 @@ test('trailing non-empty extra cells are still rejected', () => {
   const { rows, errors } = parseCSV(`${H}\n2026-12-01,spend,Food,10,no,tea,extra\n`);
   assert.equal(rows.length, 0);
   assert.equal(errors.length, 1);
+});
+
+test('round trip keeps saving and khairat rows', () => {
+  const entries = [
+    { id: '1', date: '2026-12-01', kind: 'saving', category: 'General savings', amount: 50000, avoidable: true, note: 'pot', createdAt: 1 },
+    { id: '2', date: '2026-12-02', kind: 'khairat', category: 'Mosque', amount: 1251, avoidable: false, note: '', createdAt: 2 },
+  ];
+  const { rows, errors } = parseCSV(toCSV(entries));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    rows.map(({ line, ...r }) => r),
+    [
+      { date: '2026-12-01', kind: 'saving', category: 'General savings', amount: 50000, avoidable: false, note: 'pot' },
+      { date: '2026-12-02', kind: 'khairat', category: 'Mosque', amount: 1251, avoidable: false, note: '' },
+    ],
+  );
+});
+
+test('saving and khairat kinds parse case-insensitively', () => {
+  const r = parseCSV(`${H}\n2026-12-01,SAVING,Pot,10,no,\n2026-12-01,Khairat,Welfare,10,no,`);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.rows.map((x) => x.kind), ['saving', 'khairat']);
 });

@@ -67,3 +67,13 @@ test('totals cover non-duplicate rows by kind; errors passed through', () => {
   assert.equal(plan.errors.length, 1);
   assert.equal(plan.duplicates.length, 1);
 });
+
+test('saving and khairat categories unknown to the state are new and added by applyImport', () => {
+  const state = defaultState();
+  const plan = planImport(state, csv('2026-12-01,saving,Emergency,100,no,', '2026-12-01,khairat,Charity,10,no,'));
+  assert.deepEqual(plan.newCategories, [{ kind: 'saving', name: 'Emergency' }, { kind: 'khairat', name: 'Charity' }]);
+  const next = applyImport(state, plan, { includeDuplicates: false });
+  assert.ok(next.categories.saving.includes('Emergency'));
+  assert.ok(next.categories.khairat.includes('Charity'));
+  assert.deepEqual(next.entries.map((e) => [e.kind, e.category]), [['saving', 'Emergency'], ['khairat', 'Charity']]);
+});

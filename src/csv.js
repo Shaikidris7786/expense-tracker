@@ -109,7 +109,7 @@ export function parseCSV(text) {
     const note = cells[5] ?? '';
     let reason = null;
     if (!isValidISODate(date)) reason = 'date must be YYYY-MM-DD';
-    else if (!KINDS.includes(kind)) reason = 'kind must be earning, spend or investment';
+    else if (!KINDS.includes(kind)) reason = 'kind must be earning, spend, investment, saving or khairat';
     else if (!category) reason = 'category is required';
     else if (amount === null) reason = 'amount must be a positive number with at most 2 decimals';
     else if (avoidable === null) reason = 'avoidable must be yes or no';
