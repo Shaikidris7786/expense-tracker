@@ -56,3 +56,10 @@ test('sw.js precaches with cache:reload so the HTTP cache cannot fill a new cach
   assert.match(src, /new Request\([^)]*cache:\s*'reload'/);
   assert.doesNotMatch(src, /addAll\(ASSETS\)/);
 });
+
+test('sw.js CACHE name is well-formed (bump the number when app files change)', () => {
+  const src = readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const m = src.match(/const CACHE = '([^']*)';/);
+  assert.ok(m, 'sw.js must define `const CACHE = \'...\'`');
+  assert.match(m[1], /^expenses-v\d+$/);
+});

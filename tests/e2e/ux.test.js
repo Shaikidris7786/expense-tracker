@@ -109,13 +109,14 @@ describe('UX polish', () => {
       const cs = getComputedStyle(el);
       const text = cs.color.match(/\d+/g).slice(0, 3).map(Number);
       const ring = cs.boxShadow.match(/rgb\((\d+), (\d+), (\d+)\)[^,]*inset|inset[^,]*rgb\((\d+), (\d+), (\d+)\)/);
-      const ringRgb = (ring.slice(1, 4).concat(ring.slice(4, 7))).filter(Boolean).map(Number);
+      const ringRgb = ring ? ring.slice(1, 7).filter(Boolean).map(Number) : null;
       const white = lum([255, 255, 255]);
       const c = (rgbv) => (white + 0.05) / (lum(rgbv) + 0.05);
-      return { text: c(text), ring: c(ringRgb), bg: cs.backgroundColor };
+      return { text: c(text), ring: ringRgb ? c(ringRgb) : null, bg: cs.backgroundColor };
     });
     assert.equal(r.bg, 'rgb(255, 255, 255)');
     assert.ok(r.text >= 4.5, `text ${r.text}`);
+    assert.ok(r.ring !== null, 'ring inset box-shadow with an rgb colour not found');
     assert.ok(r.ring >= 3, `ring ${r.ring}`);
     await context.close();
   });
