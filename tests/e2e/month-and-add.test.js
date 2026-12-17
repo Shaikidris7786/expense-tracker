@@ -73,7 +73,7 @@ describe('month view and add form', () => {
     await page.getByTestId('form-category').getByText('Salary', { exact: true }).click();
     await tid(page, 'form-save').click();
     await add(page, { kind: 'investment', amount: '20000' });
-    await expectText(page, 'total-free', '₹63,750');
+    await expectText(page, 'total-free', '₹62,900');
     await expectText(page, 'total-earned', '₹85,000');
     await expectText(page, 'total-invested', '₹20,000');
     await context.close();

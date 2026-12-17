@@ -1,15 +1,30 @@
 // Pure totals over entries. All amounts are integer paise.
-import { monthOf } from './dates.js';
+import { monthOf, shiftMonth } from './dates.js';
 
-export function summarize(entries) {
+// Paise set aside for the Khairat fund by one entry (earnings only, unless exempt).
+export function khairatShare(entry, khairatExempt = []) {
+  if (entry.kind !== 'earning') return 0;
+  if ((khairatExempt || []).includes(entry.category)) return 0;
+  return Math.round(entry.amount / 100);
+}
+
+export function summarize(entries, khairatExempt = []) {
   let earned = 0;
   let spent = 0;
   let invested = 0;
+  let saved = 0;
+  let khairatSetAside = 0;
+  let khairatGiven = 0;
   let avoidable = 0;
   const cats = new Map();
   for (const x of entries) {
-    if (x.kind === 'earning') earned += x.amount;
+    if (x.kind === 'earning') {
+      earned += x.amount;
+      khairatSetAside += khairatShare(x, khairatExempt);
+    }
     else if (x.kind === 'investment') invested += x.amount;
+    else if (x.kind === 'saving') saved += x.amount;
+    else if (x.kind === 'khairat') khairatGiven += x.amount;
     else if (x.kind === 'spend') {
       spent += x.amount;
       if (x.avoidable) avoidable += x.amount;
@@ -18,12 +33,16 @@ export function summarize(entries) {
   }
   const byCategory = [...cats].map(([category, amount]) => ({ category, amount }))
     .sort((a, b) => b.amount - a.amount || (a.category < b.category ? -1 : a.category > b.category ? 1 : 0));
-  return { earned, spent, invested, free: earned - spent - invested, avoidable, byCategory };
+  return {
+    earned, spent, invested, saved, khairatSetAside, khairatGiven,
+    free: earned - spent - invested - saved - khairatSetAside,
+    avoidable, byCategory,
+  };
 }
 
 const newestFirst = (list) => [...list].sort((a, b) => b.createdAt - a.createdAt);
 
-export function monthSummary(entries, ym) {
+export function monthSummary(entries, ym, khairatExempt = []) {
   const inMonth = entries.filter((x) => monthOf(x.date) === ym);
   const byDate = new Map();
   for (const x of inMonth) {
@@ -32,12 +51,61 @@ export function monthSummary(entries, ym) {
   }
   const days = [...byDate.keys()].sort().reverse().map((date) => {
     const list = newestFirst(byDate.get(date));
-    return { date, entries: list, summary: summarize(list) };
+    return { date, entries: list, summary: summarize(list, khairatExempt) };
   });
-  return { ...summarize(inMonth), days };
+  return { ...summarize(inMonth, khairatExempt), days };
 }
 
-export function daySummary(entries, iso) {
+export function daySummary(entries, iso, khairatExempt = []) {
   const list = newestFirst(entries.filter((x) => x.date === iso));
-  return { ...summarize(list), entries: list };
+  return { ...summarize(list, khairatExempt), entries: list };
+}
+
+// Khairat fund balance by month, newest first, from the first active month through uptoYm.
+export function khairatHistory(entries, khairatExempt, uptoYm) {
+  const byMonth = new Map();
+  for (const x of entries) {
+    const ym = monthOf(x.date);
+    if (ym > uptoYm) continue;
+    const setAside = khairatShare(x, khairatExempt);
+    const given = x.kind === 'khairat' ? x.amount : 0;
+    if (!setAside && !given) continue;
+    const m = byMonth.get(ym) || { setAside: 0, given: 0 };
+    m.setAside += setAside;
+    m.given += given;
+    byMonth.set(ym, m);
+  }
+  if (!byMonth.size) return { balance: 0, months: [] };
+  const first = [...byMonth.keys()].sort()[0];
+  const months = [];
+  let balance = 0;
+  for (let ym = first; ym <= uptoYm; ym = shiftMonth(ym, 1)) {
+    const m = byMonth.get(ym) || { setAside: 0, given: 0 };
+    balance += m.setAside - m.given;
+    months.push({ ym, setAside: m.setAside, given: m.given, balanceAfter: balance });
+  }
+  return { balance, months: months.reverse() };
+}
+
+// One row per saving fund with a target or any saving entry; targets never carry over.
+export function fundProgress(state, ym) {
+  const targets = state.fundTargets || {};
+  const rows = [];
+  for (const name of state.categories.saving) {
+    const target = Object.hasOwn(targets, name) ? targets[name] : 0;
+    let savedThisMonth = 0;
+    let savedTotal = 0;
+    let any = false;
+    for (const x of state.entries) {
+      if (x.kind !== 'saving' || x.category !== name) continue;
+      any = true;
+      const m = monthOf(x.date);
+      if (m > ym) continue;
+      savedTotal += x.amount;
+      if (m === ym) savedThisMonth += x.amount;
+    }
+    if (!(target > 0) && !any) continue;
+    rows.push({ name, target, savedThisMonth, savedTotal, met: target > 0 && savedThisMonth >= target });
+  }
+  return rows;
 }
