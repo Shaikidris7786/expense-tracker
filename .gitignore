@@ -2,3 +2,4 @@ node_modules/
 *.csv
 data/
 test-results/
+screenshots-preview/
