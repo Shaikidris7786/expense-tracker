@@ -30,3 +30,16 @@ test('headings', () => {
 test('formatDayHeading has no leading zero on the day', () => {
   assert.equal(formatDayHeading('2026-12-03'), 'Thu 3 Dec');
 });
+test('formatDayHeading uses fixed 3-letter month and weekday names', () => {
+  assert.equal(formatDayHeading('2026-09-03'), 'Thu 3 Sep');
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  months.forEach((name, i) => {
+    const iso = `2026-${String(i + 1).padStart(2, '0')}-15`;
+    assert.equal(formatDayHeading(iso).split(' ')[2], name, iso);
+  });
+  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  for (let d = 0; d < 7; d++) {
+    // 2026-12-13 is a Sunday
+    assert.equal(formatDayHeading(`2026-12-${13 + d}`).split(' ')[0], days[d]);
+  }
+});

@@ -43,8 +43,11 @@ export function formatMonthHeading(ym) {
     .format(new Date(y, m - 1, 1));
 }
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// Fixed English names: Intl output varies across ICU versions (e.g. "Sept").
 export function formatDayHeading(iso) {
   const date = fromISO(iso);
-  const part = (opts) => new Intl.DateTimeFormat('en-GB', opts).format(date);
-  return `${part({ weekday: 'short' })} ${date.getDate()} ${part({ month: 'short' })}`;
+  return `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}`;
 }
