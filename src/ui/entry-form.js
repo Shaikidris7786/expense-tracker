@@ -1,5 +1,6 @@
 import { parseAmount, formatINR } from '../money.js';
-import { addEntry, updateEntry, deleteEntry, categoriesFor } from '../store.js';
+import { addEntry, updateEntry, deleteEntry, categoriesFor, addRecurring, markRecurringHandled } from '../store.js';
+import { dueDate } from '../recurring.js';
 import { todayISO, monthOf } from '../dates.js';
 import { escapeHtml } from './html.js';
 import { showToast } from './toast.js';
@@ -13,13 +14,16 @@ function amountText(paise) {
 
 export function render(root, { state, params, commit }) {
   const entry = params.entry || null;
-  const date = entry ? entry.date : params.date || todayISO();
-  let kind = entry ? entry.kind : (Object.hasOwn(KIND_LABELS, params.kind) ? params.kind : 'spend');
-  let category = entry ? entry.category : null;
+  // A due recurring item prefills a new entry; it is only logged when Save is pressed.
+  const rec = !entry && params.recurring ? params.recurring : null;
+  const date = entry ? entry.date : rec ? dueDate(rec, monthOf(todayISO())) : params.date || todayISO();
+  let kind = entry ? entry.kind : rec ? rec.kind : (Object.hasOwn(KIND_LABELS, params.kind) ? params.kind : 'spend');
+  let category = entry ? entry.category : rec ? rec.category : null;
   const cards = state.cards || [];
   if (!entry && kind === 'cardbill' && typeof params.card === 'string' && cards.includes(params.card)) category = params.card;
-  const amountValue = entry ? amountText(entry.amount) : (Number.isSafeInteger(params.amount) && params.amount > 0 ? amountText(params.amount) : '');
-  const storedCard = entry && entry.kind === 'spend' && entry.paidWith ? entry.paidWith : '';
+  const amountValue = entry ? amountText(entry.amount) : rec ? amountText(rec.amount) : (Number.isSafeInteger(params.amount) && params.amount > 0 ? amountText(params.amount) : '');
+  const src = entry || rec;
+  const storedCard = src && src.kind === 'spend' && src.paidWith ? src.paidWith : '';
   let paidWith = storedCard;
   const origin = (d) => (params.from === 'day' ? `#/day/${d}` : `#/month/${monthOf(d)}`);
   // Leave the form for good: replace it in history so Back skips the stale form.
@@ -55,8 +59,12 @@ export function render(root, { state, params, commit }) {
         <span>Avoidable</span>
         <input type="checkbox" role="switch" name="avoidable" aria-checked="false" data-testid="form-avoidable">
       </label>
+      <label class="field switch-row" data-repeat hidden>
+        <span>Repeat every month</span>
+        <input type="checkbox" role="switch" name="repeat" aria-checked="false" data-testid="form-repeat">
+      </label>
       <label class="field">Note
-        <textarea name="note" rows="2" autocomplete="off" data-testid="form-note">${entry ? escapeHtml(entry.note) : ''}</textarea>
+        <textarea name="note" rows="2" autocomplete="off" data-testid="form-note">${src ? escapeHtml(src.note) : ''}</textarea>
       </label>
       <p class="error" role="alert" data-testid="form-error" hidden></p>
       <button type="submit" class="primary" data-testid="form-save">Save</button>
@@ -67,6 +75,7 @@ export function render(root, { state, params, commit }) {
   const form = root.querySelector('form');
   const chips = form.querySelector('.chips');
   const sw = form.querySelector('[data-switch]');
+  const repeatRow = form.querySelector('[data-repeat]');
   const error = form.querySelector('[data-testid=form-error]');
 
   const paidBox = form.querySelector('[data-paidwith]');
@@ -99,6 +108,9 @@ export function render(root, { state, params, commit }) {
     chips.innerHTML = shown.map((c) =>
       `<label class="chip"><input type="radio" name="category" value="${escapeHtml(c)}"${c === category ? ' checked' : ''}><span>${escapeHtml(c)}</span></label>`).join('');
     sw.hidden = kind !== 'spend';
+    // Only a brand-new entry can start a repeat; a prefilled due item already repeats.
+    repeatRow.hidden = !!entry || !!rec || kind === 'cardbill';
+    if (repeatRow.hidden) { form.repeat.checked = false; form.repeat.setAttribute('aria-checked', 'false'); }
     const blocked = kind === 'cardbill' && shown.length === 0;
     noCards.hidden = !blocked;
     saveBtn.disabled = blocked;
@@ -107,13 +119,13 @@ export function render(root, { state, params, commit }) {
     drawHint();
   }
   drawKind();
-  if (entry && entry.kind === 'spend' && entry.avoidable) {
+  if (src && src.kind === 'spend' && src.avoidable) {
     form.avoidable.checked = true;
     form.avoidable.setAttribute('aria-checked', 'true');
   }
 
   form.addEventListener('change', (ev) => {
-    if (ev.target.name === 'avoidable') ev.target.setAttribute('aria-checked', String(ev.target.checked));
+    if (ev.target.name === 'avoidable' || ev.target.name === 'repeat') ev.target.setAttribute('aria-checked', String(ev.target.checked));
     if (ev.target.name === 'paidwith') paidWith = ev.target.value;
     if (ev.target.name === 'category') { category = ev.target.value; drawHint(); }
     if (ev.target.name === 'kind') {
@@ -144,7 +156,16 @@ export function render(root, { state, params, commit }) {
     };
     if (kind === 'spend') fields.paidWith = paidWith;
     try {
-      const next = entry ? updateEntry(state, entry.id, fields) : addEntry(state, fields);
+      let next = entry ? updateEntry(state, entry.id, fields) : addEntry(state, fields);
+      if (rec) {
+        next = markRecurringHandled(next, rec.id, monthOf(todayISO()));
+      } else if (!entry && kind !== 'cardbill' && form.repeat.checked) {
+        const { paidWith: pw, ...rest } = fields;
+        next = addRecurring(next, {
+          ...rest, ...(kind === 'spend' ? { paidWith: pw } : {}),
+          day: Number(fields.date.slice(8, 10)), startYm: monthOf(fields.date), handledYm: monthOf(fields.date),
+        });
+      }
       commit(next, { rerender: false });
       showToast('Saved');
       leave(fields.date);
