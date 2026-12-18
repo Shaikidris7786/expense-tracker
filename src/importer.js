@@ -27,7 +27,7 @@ export function planImport(state, text) {
       duplicates.push(row);
     } else {
       rows.push(row);
-      totals[totalKey[row.kind]] += row.amount;
+      if (totalKey[row.kind]) totals[totalKey[row.kind]] += row.amount;
     }
   }
   return { rows, duplicates, errors, newCategories, totals };

@@ -57,7 +57,7 @@ describe('UX polish', () => {
 
   test('1 kind and category are visible-labelled radio groups, tappable without force, arrow keys work', async () => {
     const { context, page } = await open('#/add?date=2026-12-10');
-    for (const k of ['spend', 'earning', 'investment']) {
+    for (const k of ['spend', 'earning', 'investment', 'saving', 'khairat']) {
       assert.equal(await tid(page, `form-kind-${k}`).getAttribute('type'), 'radio');
     }
     const groups = page.getByRole('radiogroup');
@@ -87,7 +87,7 @@ describe('UX polish', () => {
     await kindLabel(page, 'earning').click();
     assert.equal(await color(span('earning')), rgb('#1a7f37'));
     await kindLabel(page, 'investment').click();
-    assert.equal(await color(span('investment')), rgb('#af52de'));
+    assert.equal(await color(span('investment')), rgb('#8e44ad'));
     await kindLabel(page, 'spend').click();
     const text = await page.evaluate(() => getComputedStyle(document.body).color);
     assert.equal(await color(span('spend')), text);
@@ -134,7 +134,7 @@ describe('UX polish', () => {
     await context.close();
   });
 
-  test('3 save and delete show a status toast that fades and clears the + button', async () => {
+  test('3 save and delete show a status toast that fades and clears the Add bar', async () => {
     const { context, page } = await open('#/month/2026-12');
     await tid(page, 'add-button').click();
     await tid(page, 'form-amount').fill('50');
@@ -146,7 +146,7 @@ describe('UX polish', () => {
     const [t, f, vp] = await Promise.all([toast.boundingBox(), tid(page, 'add-button').boundingBox(), page.viewportSize()]);
     assert.ok(t.y + t.height <= vp.height - 8, 'above the bottom edge');
     const overlap = t.x < f.x + f.width && t.x + t.width > f.x && t.y < f.y + f.height && t.y + t.height > f.y;
-    assert.ok(!overlap, 'toast does not cover +');
+    assert.ok(!overlap, 'toast does not cover the Add bar');
     await page.waitForFunction(() => !document.querySelector('[data-testid=toast]'), null, { timeout: 4000 });
     // Delete.
     page.on('dialog', (d) => d.accept());
@@ -159,7 +159,7 @@ describe('UX polish', () => {
 
   test('4 empty month and empty day show friendly cards', async () => {
     const { context, page } = await open('#/month/2026-01');
-    assert.equal((await tid(page, 'empty-month').innerText()).trim(), 'No entries this month yet. Tap + to add one.');
+    assert.equal((await tid(page, 'empty-month').innerText()).trim(), 'No entries this month yet. Tap Add to add one.');
     await page.goto(server.url + '#/day/2026-01-15');
     assert.equal((await tid(page, 'empty-day').innerText()).trim(), 'Nothing logged on this day.');
     await page.goto(server.url + '#/day/2026-12-03');
@@ -182,7 +182,7 @@ describe('UX polish', () => {
     await context.close();
   });
 
-  test('5 month: day heading total only when spent > 0; tiny bars stay visible; + never covers last row', async () => {
+  test('5 month: day heading total only when spent > 0; tiny bars stay visible; the Add bar never covers the last row', async () => {
     const { context, page } = await open('#/month/2026-12');
     const group = (d) => page.locator(`[data-testid=day-group][data-date="${d}"]`);
     // 6 Dec has only an earning: heading has no amount.
@@ -193,7 +193,7 @@ describe('UX polish', () => {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const last = await tid(page, 'entry-row').last().boundingBox();
     const fab = await tid(page, 'add-button').boundingBox();
-    assert.ok(last.y + last.height <= fab.y, `last row bottom ${last.y + last.height} vs fab top ${fab.y}`);
+    assert.ok(last.y + last.height <= fab.y, `last row bottom ${last.y + last.height} vs Add bar top ${fab.y}`);
     await context.close();
   });
 
@@ -254,7 +254,7 @@ describe('UX polish', () => {
   async function checkTargets(page, label) {
     const bad = await page.evaluate(() => {
       const out = [];
-      const sel = 'a, button, label.chip, .segmented label, .switch-row, .jump';
+      const sel = 'a, button, label.chip, .segmented label, .segmented span, .switch-row, .jump';
       for (const el of document.querySelectorAll(sel)) {
         const r = el.getBoundingClientRect();
         if (r.width === 0 && r.height === 0) continue;
@@ -333,6 +333,70 @@ describe('UX polish', () => {
     await context.close();
     ({ context, page } = await open('#/settings'));
     await shot(page, 'settings');
+    await context.close();
+  });
+
+  test('8 Add bar: text is exactly Add, spans the screen width, >= 44 high', async () => {
+    const { context, page } = await open('#/month/2026-12');
+    const btn = tid(page, 'add-button');
+    const text = (await btn.innerText()).trim();
+    assert.equal(text, 'Add');
+    assert.ok(!text.includes('+'));
+    const [b, vp] = await Promise.all([btn.boundingBox(), page.viewportSize()]);
+    assert.ok(b.x <= 24, `left ${b.x}`);
+    assert.ok(vp.width - (b.x + b.width) <= 24, `right gap ${vp.width - (b.x + b.width)}`);
+    assert.ok(b.height >= 44, `height ${b.height}`);
+    assert.ok(b.y + b.height <= vp.height, 'inside viewport');
+    await context.close();
+  });
+
+  const centred = async (page, tileSel) => {
+    const tiles = page.locator(tileSel);
+    const n = await tiles.count();
+    const res = [];
+    for (let i = 0; i < n; i++) {
+      res.push(await tiles.nth(i).evaluate((tile) => {
+        const t = tile.getBoundingClientRect();
+        return ['.label', '.value'].map((s) => {
+          const r = document.createRange();
+          r.selectNodeContents(tile.querySelector(s));
+          const b = r.getBoundingClientRect();
+          return Math.abs((b.left + b.right) / 2 - (t.left + t.right) / 2);
+        });
+      }));
+    }
+    return res;
+  };
+
+  test('9 month tiles: label and value are horizontally centred', async () => {
+    const { context, page } = await open('#/month/2026-12');
+    const res = await centred(page, '.tiles .tile');
+    assert.equal(res.length, 4);
+    for (const [l, v] of res) { assert.ok(l <= 2, `label off by ${l}`); assert.ok(v <= 2, `value off by ${v}`); }
+    await context.close();
+  });
+
+  test('9 day tiles: label and value are horizontally centred', async () => {
+    const { context, page } = await open('#/day/2026-12-03');
+    const res = await centred(page, '.tiles .tile');
+    assert.equal(res.length, 3);
+    for (const [l, v] of res) { assert.ok(l <= 2, `label off by ${l}`); assert.ok(v <= 2, `value off by ${v}`); }
+    await context.close();
+  });
+
+  test('10 huge amount does not overflow its tile on a 320px viewport', async () => {
+    const context = await browser.newContext({ ...devices['iPhone SE'], viewport: { width: 320, height: 568 }, timezoneId: 'Asia/Kolkata' });
+    const big = [e('z', '2026-12-03', 'spend', 'Food', 1000000050)];
+    await context.addInitScript(([en, cat]) => {
+      localStorage.setItem('expenses.v1', JSON.stringify({ version: 1, entries: en, categories: cat }));
+    }, [big, CATS]);
+    const page = await context.newPage();
+    await page.goto(server.url + '#/month/2026-12');
+    const v = tid(page, 'total-spent');
+    assert.equal((await v.innerText()).trim(), '₹1,00,00,000.50');
+    const r = await v.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, tile: el.parentElement.scrollWidth - el.parentElement.clientWidth }));
+    assert.ok(r.sw <= r.cw, `value ${r.sw} > ${r.cw}`);
+    assert.ok(r.tile <= 0, 'tile overflow');
     await context.close();
   });
 });

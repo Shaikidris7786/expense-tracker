@@ -59,10 +59,11 @@ describe('final review fixes', () => {
     await context.close();
   });
 
-  test('segmented kind control is at least 44px tall', async () => {
+  test('kind grid cells are at least 44px tall', async () => {
     const { context, page } = await open('#/add');
-    const h = await page.locator('.segmented span').first().evaluate((el) => el.getBoundingClientRect().height);
-    assert.ok(h >= 44, `height ${h}`);
+    const hs = await page.locator('.segmented span').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    assert.equal(hs.length, 5);
+    for (const h of hs) assert.ok(h >= 44, `height ${h}`);
     await context.close();
   });
 
