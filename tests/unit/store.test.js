@@ -363,7 +363,7 @@ test('addEntry accepts saving and khairat, forcing avoidable false', () => {
   const kh = addEntry(defaultState(), { date: '2026-12-17', kind: 'khairat', category: 'Welfare', amount: 100, avoidable: true }).entries[0];
   assert.equal(kh.kind, 'khairat');
   assert.equal(kh.avoidable, false);
-  assert.throws(() => addEntry(defaultState(), { date: '2026-12-17', kind: 'gift', category: 'x', amount: 1 }), /earning, spend, investment, saving or khairat/);
+  assert.throws(() => addEntry(defaultState(), { date: '2026-12-17', kind: 'gift', category: 'x', amount: 1 }), /earning, spend, investment, saving, khairat or card bill/);
 });
 
 test('rename and delete of a saving category named like an Object.prototype key leave fundTargets clean', () => {

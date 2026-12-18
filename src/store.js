@@ -128,7 +128,7 @@ export function saveState(storage, state) {
 }
 
 function validate(state, f, existing = null) {
-  if (!KINDS.includes(f.kind)) throw new Error('Choose earning, spend, investment, saving or khairat.');
+  if (!KINDS.includes(f.kind)) throw new Error('Choose earning, spend, investment, saving, khairat or card bill.');
   if (typeof f.date !== 'string' || !isValidISODate(f.date)) throw new Error('Enter a valid date.');
   if (!Number.isInteger(f.amount) || f.amount <= 0) throw new Error('Amount must be greater than zero.');
   // An edit may keep the entry's current category even if it was since removed from the list.

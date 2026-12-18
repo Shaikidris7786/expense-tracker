@@ -1,12 +1,12 @@
 :root {
   color-scheme: light dark;
   --bg: #f2f2f7; --card: #fff; --text: #111; --muted: #6c6c70; --line: #e5e5ea;
-  --accent: #0a84ff; --earn-kind: #1a7f37; --invest-kind: #8e44ad; --saving-kind: #0a7d8c; --khairat-kind: #b25000; --green: #1a8f3c; --red: #d70015; --track: #e9e9ee; --switch-off: #e9e9ea;
+  --accent: #0a84ff; --earn-kind: #1a7f37; --invest-kind: #8e44ad; --saving-kind: #0a7d8c; --khairat-kind: #b25000; --cardbill-kind: #5856d6; --green: #1a8f3c; --red: #d70015; --track: #e9e9ee; --switch-off: #e9e9ea;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #000; --card: #1c1c1e; --text: #f2f2f7; --muted: #98989f; --line: #38383a;
-    --accent: #0a84ff; --earn-kind: #34c759; --invest-kind: #bf5af2; --saving-kind: #64d2ff; --khairat-kind: #ff9f0a; --green: #30d158; --red: #ff453a; --track: #2c2c2e; --switch-off: #39393d;
+    --accent: #0a84ff; --earn-kind: #34c759; --invest-kind: #bf5af2; --saving-kind: #64d2ff; --khairat-kind: #ff9f0a; --cardbill-kind: #7d7aff; --green: #30d158; --red: #ff453a; --track: #2c2c2e; --switch-off: #39393d;
   }
 }
 * { box-sizing: border-box; }
@@ -38,6 +38,8 @@ a { color: inherit; text-decoration: none; }
 .earn { color: var(--green); }
 .amt.saving { color: var(--saving-kind); }
 .amt.khairat { color: var(--khairat-kind); }
+.amt.cardbill { color: var(--cardbill-kind); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 10px; background: var(--bg); color: var(--muted); font-size: 13px; }
 .neg { color: var(--red); }
 .avoidable-line { margin: 8px 4px 12px; color: var(--muted); }
 .avoidable-line strong { color: var(--text); }
@@ -98,6 +100,8 @@ a { color: inherit; text-decoration: none; }
 .segmented input[value=investment]:checked + span { color: var(--invest-kind); --kind: var(--invest-kind); }
 .segmented input[value=saving]:checked + span { color: var(--saving-kind); --kind: var(--saving-kind); }
 .segmented input[value=khairat]:checked + span { color: var(--khairat-kind); --kind: var(--khairat-kind); }
+.segmented input[value=cardbill]:checked + span { color: var(--cardbill-kind); --kind: var(--cardbill-kind); }
+.field[hidden] { display: none; }
 .hint { margin: 0; font-size: 15px; color: var(--muted); }
 .hint[hidden] { display: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }

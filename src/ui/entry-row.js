@@ -10,9 +10,12 @@ export function renderEntryRow(e, { from } = {}) {
   else if (e.kind === 'investment') amount = `<span class="amt invest"><small>Invested</small> ${formatINR(e.amount)}</span>`;
   else if (e.kind === 'saving') amount = `<span class="amt saving"><small>Saved</small> ${formatINR(e.amount)}</span>`;
   else if (e.kind === 'khairat') amount = `<span class="amt khairat"><small>Khairat</small> ${formatINR(e.amount)}</span>`;
+  else if (e.kind === 'cardbill') amount = `<span class="amt cardbill"><small>Paid</small> ${formatINR(e.amount)}</span>`;
   else amount = `<span class="amt">${formatINR(e.amount)}</span>`;
+  const cardTag = e.kind === 'spend' && e.paidWith ? ` <span class="tag" data-testid="row-card">${escapeHtml(e.paidWith)}</span>` : '';
+  const label = e.kind === 'cardbill' ? `Card bill · ${escapeHtml(e.category)}` : escapeHtml(e.category);
   const note = e.note ? ` <span class="note">· ${escapeHtml(e.note)}</span>` : '';
   const query = from ? `?from=${encodeURIComponent(from)}` : '';
   return `<a class="row" href="#/edit/${encodeURIComponent(e.id)}${query}" data-testid="entry-row" data-id="${escapeHtml(e.id)}">
-    <span class="row-main"><span class="cat">${escapeHtml(e.category)}</span>${note}${warn}</span>${amount}</a>`;
+    <span class="row-main"><span class="cat">${label}</span>${cardTag}${note}${warn}</span>${amount}</a>`;
 }

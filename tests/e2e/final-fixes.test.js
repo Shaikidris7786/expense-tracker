@@ -62,7 +62,7 @@ describe('final review fixes', () => {
   test('kind grid cells are at least 44px tall', async () => {
     const { context, page } = await open('#/add');
     const hs = await page.locator('.segmented span').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
-    assert.equal(hs.length, 5);
+    assert.equal(hs.length, 6);
     for (const h of hs) assert.ok(h >= 44, `height ${h}`);
     await context.close();
   });

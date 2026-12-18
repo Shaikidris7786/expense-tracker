@@ -41,7 +41,9 @@ const routes = {
     view: entryForm,
     params: (rest, q) => ({
       date: isValidISODate(q.get('date')) ? q.get('date') : todayISO(),
-      kind: ['spend', 'earning', 'investment', 'saving', 'khairat'].includes(q.get('kind')) ? q.get('kind') : 'spend',
+      kind: ['spend', 'earning', 'investment', 'saving', 'khairat', 'cardbill'].includes(q.get('kind')) ? q.get('kind') : 'spend',
+      card: q.get('card') || '',
+      amount: /^[1-9]\d{0,12}$/.test(q.get('amount') || '') ? Number(q.get('amount')) : 0,
       from: q.get('from') === 'day' ? 'day' : '',
     }),
   },
