@@ -54,7 +54,7 @@ test('applyImport keeps existing entries and file order', () => {
   assert.deepEqual(next.entries.slice(1).map((e) => e.note), ['first', 'second']);
 });
 
-test('totals cover non-duplicate rows by kind; errors passed through', () => {
+test('errors passed through; duplicates split out', () => {
   const state = addEntry(defaultState(), { date: '2026-12-01', kind: 'spend', category: 'Food', amount: 1000 });
   const plan = planImport(state, csv(
     '2026-12-01,spend,Food,10,no,',
@@ -63,9 +63,62 @@ test('totals cover non-duplicate rows by kind; errors passed through', () => {
     '2026-12-03,investment,Stocks,20,no,',
     'bad,spend,Food,1,no,',
   ));
-  assert.deepEqual(plan.totals, { earned: 10000, spent: 550, invested: 2000 });
   assert.equal(plan.errors.length, 1);
   assert.equal(plan.duplicates.length, 1);
+  assert.equal(plan.rows.length, 3);
+  assert.equal('totals' in plan, false);
+});
+
+test('a 6-column legacy CSV imports every spend as Account', () => {
+  const state = defaultState();
+  const text = 'date,kind,category,amount,avoidable,note\n2026-12-01,spend,Food,10,no,tea\n';
+  const plan = planImport(state, text);
+  assert.deepEqual(plan.errors, []);
+  assert.equal(plan.rows[0].paidWith, '');
+  const next = applyImport(state, plan, { includeDuplicates: false });
+  assert.equal(Object.hasOwn(next.entries[0], 'paidWith'), false);
+});
+
+test('paidWith matches an existing card case-insensitively and keeps the stored spelling', () => {
+  const state = { ...defaultState(), cards: ['HDFC'] };
+  const plan = planImport(state, csv('2026-12-01,spend,Food,10,no,, hdfc '));
+  assert.equal(plan.rows[0].paidWith, 'HDFC');
+  assert.deepEqual(plan.newCards, []);
+});
+
+test('unknown paidWith goes to newCards and applyImport appends it to cards', () => {
+  const state = { ...defaultState(), cards: ['HDFC'] };
+  const plan = planImport(state, csv('2026-12-01,spend,Food,10,no,,Amex', '2026-12-02,spend,Food,5,no,,amex'));
+  assert.deepEqual(plan.newCards, ['Amex']);
+  assert.deepEqual(plan.rows.map((r) => r.paidWith), ['Amex', 'Amex']);
+  const next = applyImport(state, plan, { includeDuplicates: false });
+  assert.deepEqual(next.cards, ['HDFC', 'Amex']);
+  assert.deepEqual(next.entries.map((e) => e.paidWith), ['Amex', 'Amex']);
+});
+
+test('account and blank paidWith mean Account; paidWith on a non-spend is ignored', () => {
+  const plan = planImport(defaultState(), csv('2026-12-01,spend,Food,10,no,,account', '2026-12-01,spend,Food,10,no,,', '2026-12-01,earning,Salary,10,no,,Amex'));
+  assert.deepEqual(plan.rows.map((r) => r.paidWith), ['', '', '']);
+  assert.deepEqual(plan.newCards, []);
+});
+
+test('cardbill rows match cards by name and unknown bill names go to newCards', () => {
+  const state = { ...defaultState(), cards: ['HDFC'] };
+  const plan = planImport(state, csv('2026-12-05,cardbill,hdfc,500,no,,', '2026-12-06,cardbill,ICICI,300,no,,'));
+  assert.deepEqual(plan.errors, []);
+  assert.deepEqual(plan.rows.map((r) => [r.kind, r.category]), [['cardbill', 'HDFC'], ['cardbill', 'ICICI']]);
+  assert.deepEqual(plan.newCards, ['ICICI']);
+  assert.deepEqual(plan.newCategories, []);
+  const next = applyImport(state, plan, { includeDuplicates: false });
+  assert.deepEqual(next.cards, ['HDFC', 'ICICI']);
+  assert.equal(next.entries.length, 2);
+});
+
+test('same spend paid from Account and from a card are not duplicates of each other', () => {
+  const state = addEntry({ ...defaultState(), cards: ['HDFC'] }, { date: '2026-12-01', kind: 'spend', category: 'Food', amount: 1000, paidWith: 'HDFC' });
+  const plan = planImport(state, csv('2026-12-01,spend,Food,10,no,,'));
+  assert.equal(plan.duplicates.length, 0);
+  assert.equal(plan.rows.length, 1);
 });
 
 test('saving and khairat categories unknown to the state are new and added by applyImport', () => {
