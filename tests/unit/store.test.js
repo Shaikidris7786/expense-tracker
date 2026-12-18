@@ -5,6 +5,7 @@ import {
   addEntry, updateEntry, deleteEntry, addCategory, renameCategory, deleteCategory,
   setFundTarget, setKhairatExempt, V1_BACKUP_KEY, V2_BACKUP_KEY,
   categoriesFor, addCard, renameCard, deleteCard,
+  V3_BACKUP_KEY, addRecurring, updateRecurring, deleteRecurring, markRecurringHandled,
 } from '../../src/store.js';
 
 function fakeStorage(initial = {}) {
@@ -28,7 +29,7 @@ test('constants', () => {
 
 test('defaultState has default categories', () => {
   assert.deepEqual(defaultState(), {
-    version: 3,
+    version: 4,
     cards: [],
     entries: [],
     categories: {
@@ -40,6 +41,7 @@ test('defaultState has default categories', () => {
     },
     khairatExempt: ['Refund', 'Loan repaid'],
     fundTargets: {},
+    recurring: [],
   });
 });
 
@@ -259,7 +261,7 @@ test('upgrades version 1 default data to version 2', () => {
   const v1 = v1Default();
   const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify(v1) });
   const st = loadState(s);
-  assert.equal(st.version, 3);
+  assert.equal(st.version, 4);
   assert.deepEqual(st.entries, v1.entries);
   assert.deepEqual(st.categories.earning, ['Salary', 'Freelance', 'Refund', 'Loan repaid', 'Other']);
   assert.deepEqual(st.categories.spend, ['Food', 'Travel', 'Going out', 'Shopping', 'Bills', 'Loan given', 'Miscellaneous']);
@@ -297,7 +299,7 @@ test('version 2 data is not re-seeded: a deleted Refund stays deleted', () => {
   const loaded = loadState(s);
   assert.ok(!loaded.categories.earning.includes('Refund'));
   assert.deepEqual(loaded.categories.earning, ['Salary', 'Freelance', 'Loan repaid', 'Other']);
-  assert.equal(loaded.version, 3);
+  assert.equal(loaded.version, 4);
 });
 
 test('loadState cleans khairatExempt and fundTargets without throwing', () => {
@@ -398,7 +400,7 @@ test('a failing backup write never stops loadState; migrated state is still retu
     origSetItem(k, v);
   };
   const state = loadState(s);
-  assert.equal(state.version, 3);
+  assert.equal(state.version, 4);
   assert.ok(state.categories.earning.includes('Refund'));
   assert.equal(s.data[STORAGE_KEY], raw);
 });
@@ -422,7 +424,7 @@ test('v2 data loads as v3 with cards [] and entries unchanged', () => {
   const entries = [{ id: 'a', date: '2026-12-01', kind: 'spend', category: 'Food', amount: 500, avoidable: true, note: 'x', createdAt: 5 }];
   const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ version: 2, entries, categories: defaultState().categories, khairatExempt: [], fundTargets: {} }) });
   const st = loadState(s);
-  assert.equal(st.version, 3);
+  assert.equal(st.version, 4);
   assert.deepEqual(st.cards, []);
   assert.deepEqual(st.entries, entries);
   assert.ok(!(V1_BACKUP_KEY in s.data));

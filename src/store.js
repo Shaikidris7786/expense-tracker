@@ -1,9 +1,11 @@
-import { isValidISODate } from './dates.js';
+import { isValidISODate, monthOf, todayISO } from './dates.js';
+import { RECURRING_KINDS, isValidYm } from './recurring.js';
 
 export const STORAGE_KEY = 'expenses.v1';
 export const BACKUP_KEY = 'expenses.corrupt-backup';
 export const V1_BACKUP_KEY = 'expenses.v1-backup';
 export const V2_BACKUP_KEY = 'expenses.v2-backup';
+export const V3_BACKUP_KEY = 'expenses.v3-backup';
 export const KINDS = ['earning', 'spend', 'investment', 'saving', 'khairat', 'cardbill'];
 // Kinds that have a category list. A card bill's "category" is a card name, so it has none and no fallback.
 const CATEGORY_KINDS = KINDS.filter((k) => k !== 'cardbill');
@@ -21,7 +23,7 @@ function defaultCategories() {
 }
 
 export function defaultState() {
-  return { version: 3, cards: [], entries: [], categories: defaultCategories(), khairatExempt: [...DEFAULT_EXEMPT], fundTargets: {} };
+  return { version: 4, cards: [], entries: [], categories: defaultCategories(), khairatExempt: [...DEFAULT_EXEMPT], fundTargets: {}, recurring: [] };
 }
 
 export function loadState(storage) {
@@ -49,12 +51,17 @@ export function loadState(storage) {
   // v2 data has no cards yet; keep the pre-v3 original once (v1-backup holds an older copy, so it can't be reused).
   const fromV2 = !upgrading && parsed.version < 3;
   if (fromV2 && storage.getItem(V2_BACKUP_KEY) === null) safeBackup(storage, V2_BACKUP_KEY, raw);
+  // v3 data has no recurring items yet; keep the pre-v4 original once.
+  const fromV3 = parsed.version === 3;
+  if (fromV3 && storage.getItem(V3_BACKUP_KEY) === null) safeBackup(storage, V3_BACKUP_KEY, raw);
+  const rawRecurring = Array.isArray(parsed.recurring) ? parsed.recurring : [];
+  const recurring = rawRecurring.map(cleanRecurring).filter(Boolean);
   const categories = {};
   for (const kind of CATEGORY_KINDS) {
     const list = Array.isArray(cats[kind]) ? cats[kind].filter((c) => typeof c === 'string') : defaults[kind];
     if (upgrading && kind === 'earning') insertBefore(list, ['Refund', 'Loan repaid'], 'Other');
     if (upgrading && kind === 'spend') insertBefore(list, ['Loan given'], 'Miscellaneous');
-    for (const name of [FALLBACK[kind], ...entries.filter((e) => e.kind === kind).map((e) => e.category)]) {
+    for (const name of [FALLBACK[kind], ...entries.filter((e) => e.kind === kind).map((e) => e.category), ...recurring.filter((r) => r.kind === kind).map((r) => r.category)]) {
       if (!list.includes(name)) list.push(name);
     }
     categories[kind] = list;
@@ -75,7 +82,11 @@ export function loadState(storage) {
       if (t !== '' && !hasName(cards, t)) cards.push(t);
     }
   }
-  return { ...parsed, version: 3, cards, entries, categories, khairatExempt, fundTargets };
+  // An item naming a card that no longer exists falls back to Account, so it can never break the form.
+  for (const r of recurring) {
+    if (r.paidWith && !cards.includes(r.paidWith)) delete r.paidWith;
+  }
+  return { ...parsed, version: 4, cards, entries, categories, khairatExempt, fundTargets, recurring };
 }
 
 // Only for the v1/v2 upgrade copies: the upgraded state keeps every entry, so a failed copy (e.g. quota) loses nothing.
@@ -119,6 +130,16 @@ function cleanEntry(e) {
   return clean;
 }
 
+function cleanRecurring(r) {
+  if (!r || typeof r !== 'object' || typeof r.id !== 'string' || typeof r.category !== 'string') return null;
+  if (!RECURRING_KINDS.includes(r.kind)) return null;
+  if (!Number.isInteger(r.amount) || r.amount <= 0) return null;
+  if (!Number.isInteger(r.day) || r.day < 1 || r.day > 31) return null;
+  if (!isValidYm(r.startYm) || !(r.handledYm === '' || isValidYm(r.handledYm))) return null;
+  const { date: _d, ...base } = normalize({ ...r, date: PLACEHOLDER_DATE });
+  return { id: r.id, ...base, day: r.day, startYm: r.startYm, handledYm: r.handledYm };
+}
+
 // '' / 'account' / non-strings mean Account, which is stored as no field at all.
 function normPaidWith(v) {
   return typeof v === 'string' && v !== '' && v !== 'account' ? v : '';
@@ -143,6 +164,9 @@ function validate(state, f, existing = null) {
   const keepsPw = existing && existing.kind === 'spend' && existing.paidWith === pw;
   if (pw && !keepsPw && !state.cards.includes(pw)) throw new Error(`Unknown card: ${pw}`);
 }
+
+// validate/normalize are shared with recurring items, which have a day rather than a date.
+const PLACEHOLDER_DATE = '2000-01-01';
 
 function normalize(f) {
   const out = {
@@ -211,6 +235,7 @@ export function renameCategory(state, kind, oldName, newName) {
   if (hasName(list.filter((c) => c !== oldName), n)) throw new Error(`Category "${n}" already exists.`);
   const next = withCategories(state, kind, list.map((c) => (c === oldName ? n : c)));
   next.entries = state.entries.map((e) => (e.kind === kind && e.category === oldName ? { ...e, category: n } : e));
+  next.recurring = (state.recurring || []).map((r) => (r.kind === kind && r.category === oldName ? { ...r, category: n } : r));
   if (kind === 'earning' && Array.isArray(state.khairatExempt)) {
     next.khairatExempt = state.khairatExempt.map((c) => (c === oldName ? n : c));
   }
@@ -228,6 +253,7 @@ export function deleteCategory(state, kind, name) {
   if (!state.categories[kind].includes(name)) throw new Error(`Unknown category: ${name}`);
   const next = withCategories(state, kind, state.categories[kind].filter((c) => c !== name));
   next.entries = state.entries.map((e) => (e.kind === kind && e.category === name ? { ...e, category: FALLBACK[kind] } : e));
+  next.recurring = (state.recurring || []).map((r) => (r.kind === kind && r.category === name ? { ...r, category: FALLBACK[kind] } : r));
   if (kind === 'earning' && Array.isArray(state.khairatExempt)) {
     next.khairatExempt = state.khairatExempt.filter((c) => c !== name);
   }
@@ -278,6 +304,7 @@ export function renameCard(state, oldName, newName) {
       if (e.kind === 'cardbill' && e.category === oldName) return { ...e, category: n };
       return e;
     }),
+    recurring: (state.recurring || []).map((r) => (r.kind === 'spend' && r.paidWith === oldName ? { ...r, paidWith: n } : r)),
   };
 }
 
@@ -289,5 +316,50 @@ export function deleteCard(state, name) {
     else if (e.kind === 'cardbill' && e.category === name) due -= e.amount;
   }
   if (due !== 0) throw new Error('Pay off this card first.');
-  return { ...state, cards: state.cards.filter((c) => c !== name) };
+  // Recurring spends on this card become Account.
+  const recurring = (state.recurring || []).map((r) => {
+    if (r.kind !== 'spend' || r.paidWith !== name) return r;
+    const { paidWith: _gone, ...rest } = r;
+    return rest;
+  });
+  return { ...state, cards: state.cards.filter((c) => c !== name), recurring };
+}
+
+function checkRecurringFields(f) {
+  if (!RECURRING_KINDS.includes(f.kind)) throw new Error('Choose earning, spend, investment, saving or khairat.');
+  if (!Number.isInteger(f.day) || f.day < 1 || f.day > 31) throw new Error('Day must be a whole number from 1 to 31.');
+}
+
+// Recurring items are validated exactly as entries are (kind, category, amount, paidWith); the date is not stored.
+export function addRecurring(state, fields) {
+  checkRecurringFields(fields);
+  validate(state, { ...fields, date: PLACEHOLDER_DATE });
+  const startYm = fields.startYm === undefined ? monthOf(todayISO()) : fields.startYm;
+  if (!isValidYm(startYm)) throw new Error('Enter a valid start month.');
+  const handledYm = fields.handledYm || '';
+  if (handledYm !== '' && !isValidYm(handledYm)) throw new Error('Enter a valid month.');
+  const { date: _d, ...base } = normalize({ ...fields, date: PLACEHOLDER_DATE });
+  const item = { id: crypto.randomUUID(), ...base, day: fields.day, startYm, handledYm };
+  return { ...state, recurring: [...(state.recurring || []), item] };
+}
+
+export function updateRecurring(state, id, { amount, day } = {}) {
+  const existing = (state.recurring || []).find((r) => r.id === id);
+  if (!existing) throw new Error('Recurring item not found.');
+  const merged = { ...existing };
+  if (amount !== undefined) merged.amount = amount;
+  if (day !== undefined) merged.day = day;
+  checkRecurringFields(merged);
+  validate(state, { ...merged, date: PLACEHOLDER_DATE }, existing);
+  return { ...state, recurring: state.recurring.map((r) => (r.id === id ? merged : r)) };
+}
+
+export function deleteRecurring(state, id) {
+  return { ...state, recurring: (state.recurring || []).filter((r) => r.id !== id) };
+}
+
+export function markRecurringHandled(state, id, ym) {
+  if (!isValidYm(ym)) throw new Error('Enter a valid month.');
+  if (!(state.recurring || []).some((r) => r.id === id)) throw new Error('Recurring item not found.');
+  return { ...state, recurring: state.recurring.map((r) => (r.id === id ? { ...r, handledYm: ym } : r)) };
 }

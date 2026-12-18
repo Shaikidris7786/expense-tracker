@@ -457,7 +457,7 @@ describe('entry form: payment mode and card bill', () => {
     await context.close();
   });
 
-  test('upgrade: version 2 data keeps totals, shows Credit cards with none, saves as version 3', async () => {
+  test('upgrade: version 2 data keeps totals, shows Credit cards with none, saves as version 4', async () => {
     const v2 = {
       version: 2,
       entries: [
@@ -485,7 +485,7 @@ describe('entry form: payment mode and card bill', () => {
     await tid(page, 'card-add').fill('HDFC');
     await tid(page, 'card-add-button').click();
     const st = await stored(page);
-    assert.equal(st.version, 3);
+    assert.equal(st.version, 4);
     assert.deepEqual(st.cards, ['HDFC']);
     assert.equal(JSON.stringify(st.entries), before);
     assert.deepEqual(st.fundTargets, { 'General savings': 1000000 });
