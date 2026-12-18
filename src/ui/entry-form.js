@@ -16,7 +16,9 @@ export function render(root, { state, params, commit }) {
   const entry = params.entry || null;
   // A due recurring item prefills a new entry; it is only logged when Save is pressed.
   const rec = !entry && params.recurring ? params.recurring : null;
-  const date = entry ? entry.date : rec ? dueDate(rec, monthOf(todayISO())) : params.date || todayISO();
+  // Fixed at render so a midnight rollover before Save cannot change which month is handled.
+  const recYm = monthOf(todayISO());
+  const date = entry ? entry.date : rec ? dueDate(rec, recYm) : params.date || todayISO();
   let kind = entry ? entry.kind : rec ? rec.kind : (Object.hasOwn(KIND_LABELS, params.kind) ? params.kind : 'spend');
   let category = entry ? entry.category : rec ? rec.category : null;
   const cards = state.cards || [];
@@ -158,7 +160,7 @@ export function render(root, { state, params, commit }) {
     try {
       let next = entry ? updateEntry(state, entry.id, fields) : addEntry(state, fields);
       if (rec) {
-        next = markRecurringHandled(next, rec.id, monthOf(todayISO()));
+        next = markRecurringHandled(next, rec.id, recYm);
       } else if (!entry && kind !== 'cardbill' && form.repeat.checked) {
         const { paidWith: pw, ...rest } = fields;
         next = addRecurring(next, {

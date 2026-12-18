@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { monthOf, todayISO } from '../../src/dates.js';
 import { dueDate, dueRecurring, RECURRING_KINDS } from '../../src/recurring.js';
 import {
   STORAGE_KEY, V3_BACKUP_KEY, defaultState, loadState, addCard, addEntry, addRecurring, updateRecurring,
@@ -134,7 +135,7 @@ test('addRecurring assigns id and startYm, normalizes, and does not touch entrie
 
 test('addRecurring validates', () => {
   const base = { kind: 'spend', category: 'Food', amount: 500, day: 5, startYm: '2026-12' };
-  assert.throws(() => addRecurring(defaultState(), { ...base, kind: 'cardbill', category: 'HDFC' }));
+  assert.throws(() => addRecurring(addCard(defaultState(), 'HDFC'), { ...base, kind: 'cardbill', category: 'HDFC' }), /Choose earning/);
   assert.throws(() => addRecurring(defaultState(), { ...base, day: 0 }));
   assert.throws(() => addRecurring(defaultState(), { ...base, day: 32 }));
   assert.throws(() => addRecurring(defaultState(), { ...base, day: 1.5 }));
@@ -148,7 +149,7 @@ test('addRecurring validates', () => {
 
 test('addRecurring defaults startYm to the current local month', () => {
   const s = addRecurring(defaultState(), { kind: 'spend', category: 'Food', amount: 500, day: 5 });
-  assert.match(s.recurring[0].startYm, /^\d{4}-\d{2}$/);
+  assert.equal(s.recurring[0].startYm, monthOf(todayISO()));
 });
 
 test('updateRecurring changes amount and day only, validated', () => {
@@ -201,5 +202,8 @@ test('renameCard rewrites paidWith; deleteCard drops it so the item becomes Acco
 test('deleteCard still blocked by dues and leaves recurring alone', () => {
   let s = addCard(defaultState(), 'HDFC');
   s = addEntry(s, { date: '2026-12-01', kind: 'spend', category: 'Food', amount: 100, paidWith: 'HDFC' });
+  s = addRecurring(s, { kind: 'spend', category: 'Food', amount: 500, day: 5, paidWith: 'HDFC', startYm: '2026-12' });
+  const before = JSON.stringify(s.recurring);
   assert.throws(() => deleteCard(s, 'HDFC'), /Pay off/);
+  assert.equal(JSON.stringify(s.recurring), before);
 });

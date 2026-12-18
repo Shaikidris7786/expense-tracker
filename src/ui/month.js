@@ -82,7 +82,12 @@ export function render(root, { state, params, navigate, commit }) {
     const btn = ev.target.closest('[data-testid=due-skip]');
     if (!btn) return;
     const id = btn.closest('[data-id]').dataset.id;
-    commit(markRecurringHandled(state, id, ym));
+    try {
+      commit(markRecurringHandled(state, id, ym));
+    } catch (e) {
+      showToast(e.message);
+      return;
+    }
     showToast('Skipped for this month');
   });
   root.querySelector('[data-testid=month-day-picker]').addEventListener('change', (ev) => {

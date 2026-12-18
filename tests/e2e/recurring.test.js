@@ -24,9 +24,9 @@ describe('recurring: Repeat switch and ?recurring= prefill', () => {
   });
   const rent = (extra = {}) => ({ id: 'r1', kind: 'spend', category: 'Rent', amount: 2000000, avoidable: false, note: '', day: 5, startYm: '2026-12', handledYm: '', ...extra });
   // Today is pinned to 2026-12-10 (Asia/Kolkata) with the context clock, so due dates are deterministic.
-  async function open(hash, { recurring = [], entries = [], colorScheme = 'light', seed = null } = {}) {
+  async function open(hash, { recurring = [], entries = [], colorScheme = 'light', seed = null, now = '2026-12-10T10:00:00+05:30' } = {}) {
     const context = await browser.newContext({ ...devices['iPhone 13'], timezoneId: 'Asia/Kolkata', colorScheme });
-    await context.clock.setFixedTime(new Date('2026-12-10T10:00:00+05:30'));
+    await context.clock.setFixedTime(new Date(now));
     await context.addInitScript(([state]) => {
       if (!localStorage.getItem('expenses.v1')) localStorage.setItem('expenses.v1', JSON.stringify(state));
     }, [seed || { version: 4, entries, categories: cats(), khairatExempt: [], fundTargets: {}, cards: [], recurring }]);
@@ -113,6 +113,46 @@ describe('recurring: Repeat switch and ?recurring= prefill', () => {
     const s = await stored(page);
     assert.equal(s.entries.length, 0);
     assert.equal(s.recurring[0].handledYm, '');
+    await context.close();
+  });
+
+  test('the prefill month is fixed when the form renders, even if the clock crosses midnight before Save', async () => {
+    const { context, page } = await open('#/add?recurring=r1', { recurring: [rent()], now: '2026-12-31T23:59:00+05:30' });
+    assert.equal(await tid(page, 'form-date').inputValue(), '2026-12-05');
+    await context.clock.setFixedTime(new Date('2027-01-01T00:01:00+05:30'));
+    await tid(page, 'form-save').click();
+    await page.waitForFunction(() => location.hash.startsWith('#/month/'));
+    const s = await stored(page);
+    assert.equal(s.recurring[0].handledYm, '2026-12');
+    assert.equal(s.entries.length, 1);
+    assert.equal(s.entries[0].date, '2026-12-05');
+    await context.close();
+  });
+
+  test('a stale ?recurring= link for an already handled item opens a plain add form', async () => {
+    const { context, page } = await open('#/add?recurring=r1', { recurring: [rent({ handledYm: '2026-12' })] });
+    assert.equal(await tid(page, 'form-amount').inputValue(), '');
+    assert.equal(await page.locator('[data-testid=form-kind-spend]').isChecked(), true);
+    assert.equal(await tid(page, 'form-date').inputValue(), '2026-12-10');
+    assert.ok(await tid(page, 'form-repeat').isVisible());
+    await context.close();
+  });
+
+  test('a failed save on Skip shows a toast; on recurring Delete shows the inline error', async () => {
+    const breakStorage = (page) => page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error('Storage is full'); }; });
+    let { context, page } = await open('#/month/2026-12', { recurring: [rent()] });
+    await breakStorage(page);
+    await page.locator('[data-testid=due-skip]').click();
+    await page.waitForFunction(() => /Storage is full/.test(document.querySelector('[data-testid=toast]')?.textContent || ''));
+    assert.equal(await tid(page, 'due-row').count(), 1);
+    await context.close();
+    ({ context, page } = await open('#/settings', { recurring: [rent()] }));
+    await breakStorage(page);
+    page.on('dialog', (d) => d.accept());
+    await page.locator('[data-action=delete-recurring]').click();
+    const alert = page.locator('[data-testid=recurring-settings] [role=alert]:not([hidden])');
+    assert.match(await alert.innerText(), /Storage is full/);
+    assert.equal(await page.locator('[data-testid=recurring-item]').count(), 1);
     await context.close();
   });
 

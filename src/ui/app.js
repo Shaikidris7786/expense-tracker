@@ -1,4 +1,5 @@
 import { loadState, saveState } from '../store.js';
+import { dueRecurring } from '../recurring.js';
 import { todayISO, monthOf, isValidISODate } from '../dates.js';
 import * as month from './month.js';
 import * as entryForm from './entry-form.js';
@@ -42,8 +43,8 @@ const routes = {
   add: {
     view: entryForm,
     params: (rest, q) => {
-      // Exact id match only; an unknown id is a plain add form.
-      const recurring = q.get('recurring') ? (state.recurring || []).find((r) => r.id === q.get('recurring')) : undefined;
+      // Exact id match of an item that is due now; an unknown or already handled id is a plain add form.
+      const recurring = q.get('recurring') ? dueRecurring(state, todayISO()).find((r) => r.id === q.get('recurring')) : undefined;
       return {
       recurring,
       date: isValidISODate(q.get('date')) ? q.get('date') : todayISO(),

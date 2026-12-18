@@ -368,9 +368,11 @@ export function render(root, { state, commit, params }) {
     const li = btn.closest('li');
     const r = current.recurring.find((x) => x.id === li.dataset.id);
     if (!r || !confirm(`Delete the monthly ${r.category} entry? Past entries stay.`)) return;
-    const next = deleteRecurring(current, r.id);
-    commit(next, { rerender: false });
-    current = next;
+    try {
+      const next = deleteRecurring(current, r.id);
+      commit(next, { rerender: false });
+      current = next;
+    } catch (err) { showRecurringError(err.message); return; }
     sectionErrors.recurring = '';
     drawRecurring();
   });
