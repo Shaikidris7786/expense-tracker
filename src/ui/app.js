@@ -5,6 +5,7 @@ import * as entryForm from './entry-form.js';
 import * as day from './day.js';
 import * as settings from './settings.js';
 import * as khairat from './khairat.js';
+import * as cards from './cards.js';
 
 let state = null;
 let root = null;
@@ -41,7 +42,9 @@ const routes = {
     view: entryForm,
     params: (rest, q) => ({
       date: isValidISODate(q.get('date')) ? q.get('date') : todayISO(),
-      kind: ['spend', 'earning', 'investment', 'saving', 'khairat'].includes(q.get('kind')) ? q.get('kind') : 'spend',
+      kind: ['spend', 'earning', 'investment', 'saving', 'khairat', 'cardbill'].includes(q.get('kind')) ? q.get('kind') : 'spend',
+      card: q.get('card') || '',
+      amount: /^[1-9]\d{0,12}$/.test(q.get('amount') || '') ? Number(q.get('amount')) : 0,
       from: q.get('from') === 'day' ? 'day' : '',
     }),
   },
@@ -57,6 +60,7 @@ const routes = {
     },
   },
   khairat: { view: khairat, params: () => ({ back: lastMonthHash, ym: monthOf(todayISO()) }) },
+  cards: { view: cards, params: (rest, q) => ({ month: MONTH_RE.test(q.get('month') || '') ? q.get('month') : monthOf(todayISO()) }) },
   settings: { view: settings, params: () => ({ back: lastMonthHash }) },
 };
 

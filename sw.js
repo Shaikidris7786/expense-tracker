@@ -1,7 +1,7 @@
 // RULE: bump CACHE (e.g. expenses-v3 -> expenses-v4) whenever ANY app file changes,
 // otherwise installed copies keep serving the old cached files.
 // Keep ASSETS in sync with the repo (tests/unit/sw-assets.test.js checks it).
-const CACHE = 'expenses-v5';
+const CACHE = 'expenses-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -18,6 +18,7 @@ const ASSETS = [
   './src/store.js',
   './src/summary.js',
   './src/ui/app.js',
+  './src/ui/cards.js',
   './src/ui/day.js',
   './src/ui/entry-form.js',
   './src/ui/entry-row.js',

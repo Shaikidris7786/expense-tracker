@@ -1,5 +1,5 @@
 import { formatINR } from '../money.js';
-import { monthSummary, khairatHistory, fundProgress } from '../summary.js';
+import { monthSummary, khairatHistory, fundProgress, cardDues } from '../summary.js';
 import { shiftMonth, formatMonthHeading, formatDayHeading, todayISO, monthOf } from '../dates.js';
 import { escapeHtml } from './html.js';
 import { renderEntryRow } from './entry-row.js';
@@ -24,6 +24,13 @@ export function render(root, { state, params, navigate }) {
       <div class="kv"><span>Given this month</span><span data-testid="khairat-month-given">${formatINR(s.khairatGiven)}</span></div>
       <div class="kv"><span>Fund balance</span><strong class="${kh.balance < 0 ? 'neg' : ''}" data-testid="khairat-balance">${formatINR(kh.balance)}</strong></div></a>`
     : `<a class="card khairat-card" href="#/khairat" data-testid="khairat-card"><h2>Khairat fund</h2><p class="help">1% of your earnings will build up here.</p></a>`;
+  const dues = cardDues(state.entries, state.cards, ym);
+  const cardsCard = (state.cards.length > 0 || dues.rows.length > 0)
+    ? `<a class="card cards-card" href="#/cards?month=${ym}" data-testid="cards-card">
+      <h2>Cards</h2>
+      <div class="kv"><span>Card spends this month</span><span data-testid="cards-month-spent">${formatINR(s.cardSpent)}</span></div>
+      <div class="kv"><span>Card due</span><strong class="${dues.total < 0 ? 'credit' : ''}" data-testid="cards-total-due">${dues.total < 0 ? `Credit ${formatINR(-dues.total)}` : `Due ${formatINR(dues.total)}`}</strong></div></a>`
+    : '';
   const funds = fundProgress(state, ym);
   const fundsCard = funds.length
     ? `<div class="card funds-card" data-testid="funds-card"><h2>Savings funds</h2>${funds.map((f) => {
@@ -53,6 +60,7 @@ export function render(root, { state, params, navigate }) {
     <p class="month-subline" data-testid="month-subline">Saved ${formatINR(s.saved)} · Khairat set aside ${formatINR(s.khairatSetAside)}</p>
     <p class="avoidable-line">Avoidable <strong data-testid="total-avoidable">${formatINR(s.avoidable)}</strong></p>
     ${bars ? `<div class="card cats">${bars}</div>` : ''}
+    ${cardsCard}
     ${khairatCard}
     ${fundsCard}
     ${days || '<div class="card empty" data-testid="empty-month">No entries this month yet. Tap Add to add one.</div>'}

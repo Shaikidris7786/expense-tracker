@@ -16,6 +16,8 @@ export function summarize(entries, khairatExempt = []) {
   let khairatSetAside = 0;
   let khairatGiven = 0;
   let avoidable = 0;
+  let cardSpent = 0;
+  let cardBillsPaid = 0;
   const cats = new Map();
   for (const x of entries) {
     if (x.kind === 'earning') {
@@ -27,17 +29,48 @@ export function summarize(entries, khairatExempt = []) {
     else if (x.kind === 'khairat') khairatGiven += x.amount;
     else if (x.kind === 'spend') {
       spent += x.amount;
+      if (x.paidWith) cardSpent += x.amount;
       if (x.avoidable) avoidable += x.amount;
       cats.set(x.category, (cats.get(x.category) || 0) + x.amount);
     }
+    else if (x.kind === 'cardbill') cardBillsPaid += x.amount;
   }
   const byCategory = [...cats].map(([category, amount]) => ({ category, amount }))
     .sort((a, b) => b.amount - a.amount || (a.category < b.category ? -1 : a.category > b.category ? 1 : 0));
   return {
     earned, spent, invested, saved, khairatSetAside, khairatGiven,
-    free: earned - spent - invested - saved - khairatSetAside,
+    cardSpent, cardBillsPaid,
+    free: earned - (spent - cardSpent) - cardBillsPaid - invested - saved - khairatSetAside,
     avoidable, byCategory,
   };
+}
+
+// Running due per credit card: spends paid with the card minus its bills, up to the end of uptoYm.
+// Cards in `cards` order first, then names only found in entries (removed), sorted by name.
+export function cardDues(entries, cards, uptoYm) {
+  const listed = new Map();
+  for (const name of cards || []) listed.set(name, { name, due: 0, spentThisMonth: 0, removed: false });
+  const removedRows = new Map();
+  const rowFor = (name) => {
+    if (listed.has(name)) return listed.get(name);
+    if (!removedRows.has(name)) removedRows.set(name, { name, due: 0, spentThisMonth: 0, removed: true });
+    return removedRows.get(name);
+  };
+  for (const x of entries) {
+    const ym = monthOf(x.date);
+    if (ym > uptoYm) continue;
+    if (x.kind === 'spend' && x.paidWith) {
+      const row = rowFor(x.paidWith);
+      row.due += x.amount;
+      if (ym === uptoYm) row.spentThisMonth += x.amount;
+    } else if (x.kind === 'cardbill') {
+      rowFor(x.category).due -= x.amount;
+    }
+  }
+  const removed = [...removedRows.values()]
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const rows = [...listed.values(), ...removed];
+  return { total: rows.reduce((t, r) => t + r.due, 0), rows };
 }
 
 const newestFirst = (list) => [...list].sort((a, b) => b.createdAt - a.createdAt);

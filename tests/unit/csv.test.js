@@ -5,7 +5,7 @@ import { CSV_HEADER, toCSV, parseCSV } from '../../src/csv.js';
 const H = CSV_HEADER;
 
 test('header constant', () => {
-  assert.equal(H, 'date,kind,category,amount,avoidable,note');
+  assert.equal(H, 'date,kind,category,amount,avoidable,note,paidWith');
 });
 
 test('toCSV sorts by date then createdAt, formats amount and avoidable', () => {
@@ -16,7 +16,7 @@ test('toCSV sorts by date then createdAt, formats amount and avoidable', () => {
   ];
   assert.equal(
     toCSV(entries),
-    `${H}\n2026-12-01,spend,Food,500,no,\n2026-12-01,spend,Food,1250.50,yes,x\n2026-12-02,earning,Salary,50000,no,\n`,
+    `${H}\n2026-12-01,spend,Food,500,no,,\n2026-12-01,spend,Food,1250.50,yes,x,\n2026-12-02,earning,Salary,50000,no,,\n`,
   );
 });
 
@@ -32,16 +32,51 @@ test('round trip keeps notes with comma, quote and newline', () => {
   assert.equal(rows.length, 1);
   assert.deepEqual(
     { ...rows[0], line: undefined },
-    { line: undefined, date: '2026-12-01', kind: 'spend', category: 'Food', amount: 12345, avoidable: true, note },
+    { line: undefined, date: '2026-12-01', kind: 'spend', category: 'Food', amount: 12345, avoidable: true, note, paidWith: '' },
   );
+});
+
+test('7-column round trip keeps paidWith for card spends and cardbill rows', () => {
+  const entries = [
+    { id: '1', date: '2026-12-01', kind: 'spend', category: 'Food', amount: 12345, avoidable: false, note: 'dinner', paidWith: 'HDFC', createdAt: 1 },
+    { id: '2', date: '2026-12-02', kind: 'cardbill', category: 'HDFC', amount: 50000, avoidable: false, note: '', createdAt: 2 },
+    { id: '3', date: '2026-12-03', kind: 'spend', category: 'Food', amount: 100, avoidable: false, note: '', createdAt: 3 },
+  ];
+  const text = toCSV(entries);
+  assert.equal(text.split('\n')[0], H);
+  const { rows, errors } = parseCSV(text);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    rows.map(({ line, ...r }) => r),
+    [
+      { date: '2026-12-01', kind: 'spend', category: 'Food', amount: 12345, avoidable: false, note: 'dinner', paidWith: 'HDFC' },
+      { date: '2026-12-02', kind: 'cardbill', category: 'HDFC', amount: 50000, avoidable: false, note: '', paidWith: '' },
+      { date: '2026-12-03', kind: 'spend', category: 'Food', amount: 100, avoidable: false, note: '', paidWith: '' },
+    ],
+  );
+});
+
+test('6-column legacy CSV (no paidWith column) imports every row with paidWith empty', () => {
+  const text = 'date,kind,category,amount,avoidable,note\n2026-12-01,spend,Food,10,no,tea\n2026-12-02,earning,Salary,20,no,\n';
+  const { rows, errors } = parseCSV(text);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(rows.map((r) => r.paidWith), ['', '']);
+});
+
+test('cardbill is an accepted kind; the kind error lists it', () => {
+  const ok = parseCSV(`${H}\n2026-12-01,cardbill,HDFC,500,no,,`);
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.rows[0].kind, 'cardbill');
+  const bad = parseCSV(`${H}\n2026-12-01,gift,Food,10,no,,`);
+  assert.deepEqual(bad.errors, [{ line: 2, reason: 'kind must be earning, spend, investment, saving, khairat or cardbill' }]);
 });
 
 test('handles BOM, CRLF, header case, trailing blank lines, missing note', () => {
   const text = '\uFEFFDate,Kind,Category,Amount,Avoidable,Note\r\n2026-12-01,SPEND, Food ,250,Yes,lunch\r\n2026-12-02,earning,Salary\r\n\r\n\r\n';
   const r = parseCSV(text);
   assert.equal(r.rows.length, 1);
-  assert.deepEqual(r.rows[0], { line: 2, date: '2026-12-01', kind: 'spend', category: 'Food', amount: 25000, avoidable: true, note: 'lunch' });
-  assert.deepEqual(r.errors, [{ line: 3, reason: 'expected 5 or 6 columns' }]);
+  assert.deepEqual(r.rows[0], { line: 2, date: '2026-12-01', kind: 'spend', category: 'Food', amount: 25000, avoidable: true, note: 'lunch', paidWith: '' });
+  assert.deepEqual(r.errors, [{ line: 3, reason: 'expected 5 to 7 columns' }]);
 });
 
 test('missing note value and 5-column header', () => {
@@ -78,7 +113,7 @@ test('errors carry physical line numbers and good rows survive', () => {
   const r = parseCSV(text);
   assert.deepEqual(r.errors, [
     { line: 2, reason: 'date must be YYYY-MM-DD' },
-    { line: 3, reason: 'kind must be earning, spend, investment, saving or khairat' },
+    { line: 3, reason: 'kind must be earning, spend, investment, saving, khairat or cardbill' },
     { line: 4, reason: 'amount must be a positive number with at most 2 decimals' },
     { line: 5, reason: 'category is required' },
   ]);
@@ -120,7 +155,7 @@ test('Excel-style trailing empty header and row cells are ignored', () => {
 });
 
 test('trailing non-empty extra cells are still rejected', () => {
-  const { rows, errors } = parseCSV(`${H}\n2026-12-01,spend,Food,10,no,tea,extra\n`);
+  const { rows, errors } = parseCSV(`${H}\n2026-12-01,spend,Food,10,no,tea,HDFC,extra\n`);
   assert.equal(rows.length, 0);
   assert.equal(errors.length, 1);
 });
@@ -135,8 +170,8 @@ test('round trip keeps saving and khairat rows', () => {
   assert.deepEqual(
     rows.map(({ line, ...r }) => r),
     [
-      { date: '2026-12-01', kind: 'saving', category: 'General savings', amount: 50000, avoidable: false, note: 'pot' },
-      { date: '2026-12-02', kind: 'khairat', category: 'Mosque', amount: 1251, avoidable: false, note: '' },
+      { date: '2026-12-01', kind: 'saving', category: 'General savings', amount: 50000, avoidable: false, note: 'pot', paidWith: '' },
+      { date: '2026-12-02', kind: 'khairat', category: 'Mosque', amount: 1251, avoidable: false, note: '', paidWith: '' },
     ],
   );
 });

@@ -2,8 +2,8 @@ import { parseAmount } from './money.js';
 import { isValidISODate } from './dates.js';
 import { KINDS } from './store.js';
 
-export const CSV_HEADER = 'date,kind,category,amount,avoidable,note';
-const HEADER_CELLS = CSV_HEADER.split(',');
+export const CSV_HEADER = 'date,kind,category,amount,avoidable,note,paidWith';
+const HEADER_CELLS = CSV_HEADER.split(',').map((c) => c.toLowerCase()); // header cells are compared lowercased
 
 function quote(cell) {
   return /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
@@ -19,7 +19,7 @@ export function toCSV(entries) {
   const sorted = [...entries].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt));
   const lines = [CSV_HEADER];
   for (const e of sorted) {
-    lines.push([e.date, e.kind, e.category, formatAmount(e.amount), e.avoidable ? 'yes' : 'no', e.note ?? ''].map(quote).join(','));
+    lines.push([e.date, e.kind, e.category, formatAmount(e.amount), e.avoidable ? 'yes' : 'no', e.note ?? '', e.paidWith ?? ''].map(quote).join(','));
   }
   return lines.join('\n') + '\n';
 }
@@ -91,14 +91,14 @@ export function parseCSV(text) {
   const errors = [];
   const [head, ...body] = records;
   const h = head ? trimTrailing(head.cells).map((c) => c.trim().toLowerCase()) : [];
-  const headerOk = (h.length === 5 || h.length === 6) && h.every((c, i) => c === HEADER_CELLS[i]);
+  const headerOk = h.length >= 5 && h.length <= HEADER_CELLS.length && h.every((c, i) => c === HEADER_CELLS[i]);
   if (!headerOk) {
     return { rows, errors: [{ line: head ? head.line : 1, reason: `header must be ${CSV_HEADER}` }] };
   }
   for (const { line, cells: rawCells } of body) {
     const cells = trimTrailing(rawCells);
-    if (cells.length !== 5 && cells.length !== 6) {
-      errors.push({ line, reason: 'expected 5 or 6 columns' });
+    if (cells.length < 5 || cells.length > HEADER_CELLS.length) {
+      errors.push({ line, reason: 'expected 5 to 7 columns' });
       continue;
     }
     const date = cells[0].trim();
@@ -107,14 +107,15 @@ export function parseCSV(text) {
     const amount = parseAmount(cells[3]);
     const avoidable = parseAvoidable(cells[4]);
     const note = cells[5] ?? '';
+    const paidWith = (cells[6] ?? '').trim();
     let reason = null;
     if (!isValidISODate(date)) reason = 'date must be YYYY-MM-DD';
-    else if (!KINDS.includes(kind)) reason = 'kind must be earning, spend, investment, saving or khairat';
+    else if (!KINDS.includes(kind)) reason = 'kind must be earning, spend, investment, saving, khairat or cardbill';
     else if (!category) reason = 'category is required';
     else if (amount === null) reason = 'amount must be a positive number with at most 2 decimals';
     else if (avoidable === null) reason = 'avoidable must be yes or no';
     if (reason) { errors.push({ line, reason }); continue; }
-    rows.push({ line, date, kind, category, amount, avoidable: kind === 'spend' && avoidable, note });
+    rows.push({ line, date, kind, category, amount, avoidable: kind === 'spend' && avoidable, note, paidWith });
   }
   if (unterminated !== null) errors.push({ line: unterminated, reason: 'unterminated quote' });
   return { rows, errors };

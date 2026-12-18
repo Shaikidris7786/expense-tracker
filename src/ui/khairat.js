@@ -12,8 +12,8 @@ export function render(root, { state, params }) {
       <div class="kv"><span>Balance after</span><strong class="${m.balanceAfter < 0 ? 'neg' : ''}">${formatINR(m.balanceAfter)}</strong></div></div>`).join('');
   root.innerHTML = `<section class="screen">
     <header class="bar"><a class="back" href="${escapeHtml(params.back || '#/')}" data-testid="back-link">‹ Back</a><h1 data-testid="khairat-title">Khairat fund</h1></header>
-    <div class="tiles"><div class="tile khairat-total-tile"><span class="label">Balance</span><span class="value${h.balance < 0 ? ' neg' : ''}" data-testid="khairat-total">${formatINR(h.balance)}</span></div></div>
-    <a class="primary-link" href="#/add?kind=khairat" data-testid="khairat-give">Give Khairat</a>
+    <div class="tiles single"><div class="tile khairat-total-tile"><span class="label">Balance</span><span class="value${h.balance < 0 ? ' neg' : ''}" data-testid="khairat-total">${formatINR(h.balance)}</span></div></div>
+    <a class="primary-link spaced" href="#/add?kind=khairat" data-testid="khairat-give">Give Khairat</a>
     ${rows || '<div class="card empty" data-testid="khairat-empty">1% of your earnings will build up here.</div>'}
   </section>`;
 }

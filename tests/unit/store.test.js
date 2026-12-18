@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {
   STORAGE_KEY, BACKUP_KEY, KINDS, FALLBACK, defaultState, loadState, saveState,
   addEntry, updateEntry, deleteEntry, addCategory, renameCategory, deleteCategory,
-  setFundTarget, setKhairatExempt, V1_BACKUP_KEY,
+  setFundTarget, setKhairatExempt, V1_BACKUP_KEY, V2_BACKUP_KEY,
+  categoriesFor, addCard, renameCard, deleteCard,
 } from '../../src/store.js';
 
 function fakeStorage(initial = {}) {
@@ -20,13 +21,15 @@ const spend = { date: '2026-12-17', kind: 'spend', category: 'Food', amount: 250
 test('constants', () => {
   assert.equal(STORAGE_KEY, 'expenses.v1');
   assert.equal(BACKUP_KEY, 'expenses.corrupt-backup');
-  assert.deepEqual(KINDS, ['earning', 'spend', 'investment', 'saving', 'khairat']);
+  assert.deepEqual(KINDS, ['earning', 'spend', 'investment', 'saving', 'khairat', 'cardbill']);
+  assert.ok(!Object.hasOwn(FALLBACK, 'cardbill'));
   assert.deepEqual(FALLBACK, { spend: 'Miscellaneous', earning: 'Other', investment: 'Other', saving: 'General savings', khairat: 'Other' });
 });
 
 test('defaultState has default categories', () => {
   assert.deepEqual(defaultState(), {
-    version: 2,
+    version: 3,
+    cards: [],
     entries: [],
     categories: {
       spend: ['Food', 'Travel', 'Going out', 'Shopping', 'Bills', 'Loan given', 'Miscellaneous'],
@@ -256,7 +259,7 @@ test('upgrades version 1 default data to version 2', () => {
   const v1 = v1Default();
   const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify(v1) });
   const st = loadState(s);
-  assert.equal(st.version, 2);
+  assert.equal(st.version, 3);
   assert.deepEqual(st.entries, v1.entries);
   assert.deepEqual(st.categories.earning, ['Salary', 'Freelance', 'Refund', 'Loan repaid', 'Other']);
   assert.deepEqual(st.categories.spend, ['Food', 'Travel', 'Going out', 'Shopping', 'Bills', 'Loan given', 'Miscellaneous']);
@@ -294,7 +297,7 @@ test('version 2 data is not re-seeded: a deleted Refund stays deleted', () => {
   const loaded = loadState(s);
   assert.ok(!loaded.categories.earning.includes('Refund'));
   assert.deepEqual(loaded.categories.earning, ['Salary', 'Freelance', 'Loan repaid', 'Other']);
-  assert.equal(loaded.version, 2);
+  assert.equal(loaded.version, 3);
 });
 
 test('loadState cleans khairatExempt and fundTargets without throwing', () => {
@@ -360,7 +363,7 @@ test('addEntry accepts saving and khairat, forcing avoidable false', () => {
   const kh = addEntry(defaultState(), { date: '2026-12-17', kind: 'khairat', category: 'Welfare', amount: 100, avoidable: true }).entries[0];
   assert.equal(kh.kind, 'khairat');
   assert.equal(kh.avoidable, false);
-  assert.throws(() => addEntry(defaultState(), { date: '2026-12-17', kind: 'gift', category: 'x', amount: 1 }), /earning, spend, investment, saving or khairat/);
+  assert.throws(() => addEntry(defaultState(), { date: '2026-12-17', kind: 'gift', category: 'x', amount: 1 }), /earning, spend, investment, saving, khairat or card bill/);
 });
 
 test('rename and delete of a saving category named like an Object.prototype key leave fundTargets clean', () => {
@@ -395,7 +398,7 @@ test('a failing backup write never stops loadState; migrated state is still retu
     origSetItem(k, v);
   };
   const state = loadState(s);
-  assert.equal(state.version, 2);
+  assert.equal(state.version, 3);
   assert.ok(state.categories.earning.includes('Refund'));
   assert.equal(s.data[STORAGE_KEY], raw);
 });
@@ -409,4 +412,169 @@ test('a fund named "__proto__" keeps its target through save and reload', () => 
   assert.equal(Object.getPrototypeOf(reloaded.fundTargets), Object.prototype);
   assert.ok(Object.keys(reloaded.fundTargets).includes('__proto__'));
   assert.equal(Object.getOwnPropertyDescriptor(reloaded.fundTargets, '__proto__').value, 5000);
+});
+
+// ---- payment modes and cards (v3) ----
+const sp = (over = {}) => ({ date: '2026-12-17', kind: 'spend', category: 'Food', amount: 100000, ...over });
+const withCards = (...names) => ({ ...defaultState(), cards: names });
+
+test('v2 data loads as v3 with cards [] and entries unchanged', () => {
+  const entries = [{ id: 'a', date: '2026-12-01', kind: 'spend', category: 'Food', amount: 500, avoidable: true, note: 'x', createdAt: 5 }];
+  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ version: 2, entries, categories: defaultState().categories, khairatExempt: [], fundTargets: {} }) });
+  const st = loadState(s);
+  assert.equal(st.version, 3);
+  assert.deepEqual(st.cards, []);
+  assert.deepEqual(st.entries, entries);
+  assert.ok(!(V1_BACKUP_KEY in s.data));
+  assert.ok(V2_BACKUP_KEY in s.data);
+});
+
+const v2Raw = () => JSON.stringify({ version: 2, entries: [], categories: defaultState().categories, khairatExempt: [], fundTargets: {} });
+
+test('v2 upgrade backs up the raw v2 string to expenses.v2-backup, leaving the v1 backup alone', () => {
+  const raw = v2Raw();
+  const s = fakeStorage({ [STORAGE_KEY]: raw, [V1_BACKUP_KEY]: 'old v1' });
+  loadState(s);
+  assert.equal(V2_BACKUP_KEY, 'expenses.v2-backup');
+  assert.equal(s.data[V2_BACKUP_KEY], raw);
+  assert.equal(s.data[V1_BACKUP_KEY], 'old v1');
+  assert.equal(s.data[STORAGE_KEY], raw);
+});
+
+test('a second load never overwrites an existing v2 backup', () => {
+  const s = fakeStorage({ [STORAGE_KEY]: v2Raw(), [V2_BACKUP_KEY]: 'keep me' });
+  loadState(s);
+  assert.equal(s.data[V2_BACKUP_KEY], 'keep me');
+});
+
+test('v3 data writes no v2 backup', () => {
+  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify(defaultState()) });
+  loadState(s);
+  assert.ok(!(V2_BACKUP_KEY in s.data));
+});
+
+test('loadState keeps unique non-empty string cards only, and creates no cardbill categories', () => {
+  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ version: 3, entries: [], categories: defaultState().categories, cards: ['HDFC', 'HDFC', '', 5, ' ', 'ICICI'] }) });
+  const st = loadState(s);
+  assert.deepEqual(st.cards, ['HDFC', 'ICICI']);
+  assert.ok(!Object.hasOwn(st.categories, 'cardbill'));
+  assert.ok(!Object.hasOwn(defaultState().categories, 'cardbill'));
+});
+
+test('categoriesFor returns cards for cardbill, categories otherwise', () => {
+  const st = withCards('HDFC');
+  assert.deepEqual(categoriesFor(st, 'cardbill'), ['HDFC']);
+  assert.equal(categoriesFor(st, 'spend'), st.categories.spend);
+});
+
+test("addCard rejects '' and a case-insensitive duplicate", () => {
+  let st = addCard(defaultState(), '  HDFC ');
+  assert.deepEqual(st.cards, ['HDFC']);
+  assert.throws(() => addCard(st, ''), /Enter a card name\./);
+  assert.throws(() => addCard(st, '   '), /Enter a card name\./);
+  assert.throws(() => addCard(st, 'hdfc'), /A card with that name already exists\./);
+});
+
+test('renameCard HDFC→HDFC Regalia rewrites paidWith on 2 spends and category on 1 bill', () => {
+  let st = withCards('HDFC', 'ICICI');
+  st = addEntry(st, sp({ paidWith: 'HDFC' }), 1);
+  st = addEntry(st, sp({ paidWith: 'HDFC', amount: 200 }), 2);
+  st = addEntry(st, sp({ paidWith: 'ICICI', amount: 300 }), 3);
+  st = addEntry(st, sp({ amount: 400 }), 4);
+  st = addEntry(st, { date: '2026-12-18', kind: 'cardbill', category: 'HDFC', amount: 50 }, 5);
+  const out = renameCard(st, 'HDFC', 'HDFC Regalia');
+  assert.deepEqual(out.cards, ['HDFC Regalia', 'ICICI']);
+  assert.equal(out.entries.filter((e) => e.paidWith === 'HDFC Regalia').length, 2);
+  assert.equal(out.entries.filter((e) => e.paidWith === 'ICICI').length, 1);
+  assert.equal(out.entries.filter((e) => e.kind === 'cardbill' && e.category === 'HDFC Regalia').length, 1);
+  assert.ok(!out.entries.some((e) => e.paidWith === 'HDFC' || e.category === 'HDFC'));
+  assert.equal(out.entries.length, 5);
+  assert.throws(() => renameCard(out, 'ICICI', 'hdfc regalia'), /already exists/);
+  assert.throws(() => renameCard(out, 'ICICI', ' '), /Enter a card name/);
+  assert.deepEqual(renameCard(out, 'ICICI', 'icici').cards, ['HDFC Regalia', 'icici']);
+});
+
+test('deleteCard throws while due ≠ 0 and succeeds at due 0', () => {
+  let st = withCards('HDFC');
+  st = addEntry(st, sp({ paidWith: 'HDFC', amount: 600000 }), 1);
+  assert.throws(() => deleteCard(st, 'HDFC'), /Pay off this card first\./);
+  st = addEntry(st, { date: '2026-12-18', kind: 'cardbill', category: 'HDFC', amount: 600000 }, 2);
+  const out = deleteCard(st, 'HDFC');
+  assert.deepEqual(out.cards, []);
+  assert.equal(out.entries.length, 2);
+});
+
+test("paidWith 'account' is not stored", () => {
+  const st = withCards('HDFC');
+  for (const v of ['account', '', undefined]) {
+    const out = addEntry(st, sp({ paidWith: v }), 1);
+    assert.ok(!Object.hasOwn(out.entries[0], 'paidWith'));
+  }
+  assert.equal(addEntry(st, sp({ paidWith: 'HDFC' }), 1).entries[0].paidWith, 'HDFC');
+  assert.throws(() => addEntry(st, sp({ paidWith: 'Nope' }), 1), /Unknown card/);
+});
+
+test('paidWith on an investment is dropped', () => {
+  const st = withCards('HDFC');
+  const out = addEntry(st, { date: '2026-12-17', kind: 'investment', category: 'Stocks', amount: 5, paidWith: 'HDFC' }, 1);
+  assert.ok(!Object.hasOwn(out.entries[0], 'paidWith'));
+});
+
+test('updateEntry spend→investment drops paidWith; keeps removed card on unchanged edit', () => {
+  let st = withCards('HDFC');
+  st = addEntry(st, sp({ paidWith: 'HDFC' }), 1);
+  const id = st.entries[0].id;
+  const inv = updateEntry(st, id, { kind: 'investment', category: 'Stocks' });
+  assert.ok(!Object.hasOwn(inv.entries[0], 'paidWith'));
+  const gone = { ...st, cards: [] };
+  const kept = updateEntry(gone, id, { amount: 7 });
+  assert.equal(kept.entries[0].paidWith, 'HDFC');
+  assert.throws(() => updateEntry(gone, id, { paidWith: 'Other' }), /Unknown card/);
+  const toAcct = updateEntry(st, id, { paidWith: 'account' });
+  assert.ok(!Object.hasOwn(toAcct.entries[0], 'paidWith'));
+});
+
+test('addEntry cardbill with category not in cards throws; valid bill is not avoidable', () => {
+  const st = withCards('HDFC');
+  assert.throws(() => addEntry(st, { date: '2026-12-17', kind: 'cardbill', category: 'Food', amount: 5 }), /Unknown cardbill category/);
+  const out = addEntry(st, { date: '2026-12-17', kind: 'cardbill', category: 'HDFC', amount: 5, avoidable: true, paidWith: 'HDFC' }, 1);
+  assert.equal(out.entries[0].avoidable, false);
+  assert.ok(!Object.hasOwn(out.entries[0], 'paidWith'));
+});
+
+test('loadState strips paidWith from a non-spend and from empty/account values', () => {
+  const base = { date: '2026-12-01', category: 'Food', amount: 5, createdAt: 1 };
+  const entries = [
+    { ...base, id: 'a', kind: 'investment', category: 'Stocks', paidWith: 'HDFC' },
+    { ...base, id: 'b', kind: 'spend', paidWith: 'account' },
+    { ...base, id: 'c', kind: 'spend', paidWith: '' },
+    { ...base, id: 'd', kind: 'spend', paidWith: 'HDFC' },
+    { ...base, id: 'e', kind: 'cardbill', category: 'HDFC' },
+  ];
+  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ version: 3, entries, categories: defaultState().categories, cards: ['HDFC'] }) });
+  const st = loadState(s);
+  assert.equal(st.entries.length, 5);
+  assert.deepEqual(st.entries.map((e) => Object.hasOwn(e, 'paidWith')), [false, false, false, true, false]);
+  assert.deepEqual(st.cards, ['HDFC']);
+});
+
+test('removed card names are not re-added to cards on load', () => {
+  const entries = [{ id: 'd', date: '2026-12-01', kind: 'spend', category: 'Food', amount: 5, paidWith: 'Gone', createdAt: 1 }];
+  const st = loadState(fakeStorage({ [STORAGE_KEY]: JSON.stringify({ version: 3, entries, categories: defaultState().categories, cards: [] }) }));
+  assert.deepEqual(st.cards, []);
+  assert.equal(st.entries[0].paidWith, 'Gone');
+});
+
+test("a card named 'Account' in any case is reserved, in addCard and renameCard", () => {
+  for (const n of ['Account', 'account', ' ACCOUNT ']) {
+    assert.throws(() => addCard(defaultState(), n), /That name is reserved\./);
+  }
+  const st = addCard(defaultState(), 'HDFC');
+  assert.throws(() => renameCard(st, 'HDFC', 'aCCount'), /That name is reserved\./);
+  assert.deepEqual(addCard(defaultState(), 'Accounts').cards, ['Accounts']);
+});
+
+test('loadState keeps trimmed card names', () => {
+  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ version: 3, entries: [], categories: defaultState().categories, cards: ['  HDFC ', 'hdfc', 'Amex'] }) });
+  assert.deepEqual(loadState(s).cards, ['HDFC', 'Amex']);
 });

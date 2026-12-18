@@ -1,12 +1,12 @@
 :root {
   color-scheme: light dark;
   --bg: #f2f2f7; --card: #fff; --text: #111; --muted: #6c6c70; --line: #e5e5ea;
-  --accent: #0a84ff; --earn-kind: #1a7f37; --invest-kind: #8e44ad; --saving-kind: #0a7d8c; --khairat-kind: #b25000; --green: #1a8f3c; --red: #d70015; --track: #e9e9ee; --switch-off: #e9e9ea;
+  --accent: #0a84ff; --earn-kind: #1a7f37; --invest-kind: #8e44ad; --saving-kind: #0a7d8c; --khairat-kind: #b25000; --cardbill-kind: #5856d6; --green: #1a8f3c; --red: #d70015; --track: #e9e9ee; --switch-off: #e9e9ea;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #000; --card: #1c1c1e; --text: #f2f2f7; --muted: #98989f; --line: #38383a;
-    --accent: #0a84ff; --earn-kind: #34c759; --invest-kind: #bf5af2; --saving-kind: #64d2ff; --khairat-kind: #ff9f0a; --green: #30d158; --red: #ff453a; --track: #2c2c2e; --switch-off: #39393d;
+    --accent: #0a84ff; --earn-kind: #34c759; --invest-kind: #bf5af2; --saving-kind: #64d2ff; --khairat-kind: #ff9f0a; --cardbill-kind: #7d7aff; --green: #30d158; --red: #ff453a; --track: #2c2c2e; --switch-off: #39393d;
   }
 }
 * { box-sizing: border-box; }
@@ -38,6 +38,8 @@ a { color: inherit; text-decoration: none; }
 .earn { color: var(--green); }
 .amt.saving { color: var(--saving-kind); }
 .amt.khairat { color: var(--khairat-kind); }
+.amt.cardbill { color: var(--cardbill-kind); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 10px; background: var(--bg); color: var(--muted); font-size: 13px; }
 .neg { color: var(--red); }
 .avoidable-line { margin: 8px 4px 12px; color: var(--muted); }
 .avoidable-line strong { color: var(--text); }
@@ -98,6 +100,8 @@ a { color: inherit; text-decoration: none; }
 .segmented input[value=investment]:checked + span { color: var(--invest-kind); --kind: var(--invest-kind); }
 .segmented input[value=saving]:checked + span { color: var(--saving-kind); --kind: var(--saving-kind); }
 .segmented input[value=khairat]:checked + span { color: var(--khairat-kind); --kind: var(--khairat-kind); }
+.segmented input[value=cardbill]:checked + span { color: var(--cardbill-kind); --kind: var(--cardbill-kind); }
+.field[hidden] { display: none; }
 .hint { margin: 0; font-size: 15px; color: var(--muted); }
 .hint[hidden] { display: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -108,6 +112,7 @@ a { color: inherit; text-decoration: none; }
 .error[hidden] { display: none; }
 button.primary { font: inherit; font-weight: 600; min-height: 50px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; }
 
+button.primary:disabled { opacity: .4; cursor: default; }
 .primary-link { display: flex; align-items: center; justify-content: center; min-height: 50px; margin-top: 12px; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
 button.danger { font: inherit; font-weight: 600; min-height: 50px; border: 0; border-radius: 12px; background: transparent; color: #ff3b30; }
 .pad { padding: 14px; }
@@ -159,3 +164,17 @@ a.khairat-card { display: block; color: var(--text); text-decoration: none; padd
 .fund-item .cat-name { flex: 1 1 100%; }
 .fund-item .fund-target { flex: 1; min-width: 0; width: auto; }
 .fund-target { font: inherit; font-size: 17px; color: var(--text); background: var(--bg); border: 0; border-radius: 10px; padding: 10px 12px; min-height: 44px; }
+
+.tiles.single { grid-template-columns: 1fr; }
+.primary-link.spaced { margin-bottom: 12px; }
+a.cards-card { display: block; color: var(--text); text-decoration: none; padding-top: 10px; padding-bottom: 10px; }
+.credit { color: var(--green); }
+.card-row { padding-top: 6px; padding-bottom: 6px; }
+.card-row .card-name { font-weight: 600; overflow-wrap: anywhere; }
+.card-row .card-pay { display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 6px 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 600; }
+.card-row .kv > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.inline-link { color: var(--accent); }
+.card.empty a.inline-link { display: inline-flex; align-items: center; min-height: 44px; }
+
+.card-due-note { display: block; font-size: 13px; color: var(--muted); }
+.cat-item .link:disabled { opacity: 0.4; }

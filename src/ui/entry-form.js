@@ -1,10 +1,10 @@
 import { parseAmount, formatINR } from '../money.js';
-import { addEntry, updateEntry, deleteEntry } from '../store.js';
+import { addEntry, updateEntry, deleteEntry, categoriesFor } from '../store.js';
 import { todayISO, monthOf } from '../dates.js';
 import { escapeHtml } from './html.js';
 import { showToast } from './toast.js';
 
-const KIND_LABELS = { spend: 'Spend', earning: 'Earning', investment: 'Investment', saving: 'Saving', khairat: 'Khairat' };
+const KIND_LABELS = { spend: 'Spend', earning: 'Earning', investment: 'Investment', saving: 'Saving', khairat: 'Khairat', cardbill: 'Card bill' };
 
 // Plain decimal for the amount field: 45000 -> '450', 125050 -> '1250.50'.
 function amountText(paise) {
@@ -16,6 +16,11 @@ export function render(root, { state, params, commit }) {
   const date = entry ? entry.date : params.date || todayISO();
   let kind = entry ? entry.kind : (Object.hasOwn(KIND_LABELS, params.kind) ? params.kind : 'spend');
   let category = entry ? entry.category : null;
+  const cards = state.cards || [];
+  if (!entry && kind === 'cardbill' && typeof params.card === 'string' && cards.includes(params.card)) category = params.card;
+  const amountValue = entry ? amountText(entry.amount) : (Number.isSafeInteger(params.amount) && params.amount > 0 ? amountText(params.amount) : '');
+  const storedCard = entry && entry.kind === 'spend' && entry.paidWith ? entry.paidWith : '';
+  let paidWith = storedCard;
   const origin = (d) => (params.from === 'day' ? `#/day/${d}` : `#/month/${monthOf(d)}`);
   // Leave the form for good: replace it in history so Back skips the stale form.
   const leave = (d) => location.replace(origin(d));
@@ -33,12 +38,16 @@ export function render(root, { state, params, commit }) {
         </div>
       </div>
       <label class="field">Amount
-        <span class="amount-input"><span class="prefix" aria-hidden="true" data-testid="form-amount-prefix">₹</span><input type="text" name="amount" inputmode="decimal" autocomplete="off" placeholder="0" data-testid="form-amount"${entry ? ` value="${amountText(entry.amount)}"` : ''}></span>
+        <span class="amount-input"><span class="prefix" aria-hidden="true" data-testid="form-amount-prefix">₹</span><input type="text" name="amount" inputmode="decimal" autocomplete="off" placeholder="0" data-testid="form-amount"${amountValue ? ` value="${escapeHtml(amountValue)}"` : ''}></span>
       </label>
       <p class="hint" data-testid="form-khairat-hint" hidden></p>
       <div class="field"><span class="field-label" id="category-label">Category</span>
         <div class="chips" role="radiogroup" aria-labelledby="category-label" data-testid="form-category"></div>
       </div>
+      <div class="field" data-paidwith hidden><span class="field-label" id="paidwith-label">Paid with</span>
+        <div class="chips" role="radiogroup" aria-labelledby="paidwith-label" data-testid="form-paidwith"></div>
+      </div>
+      <p class="hint" data-testid="form-no-cards" hidden>Add a card in Settings first</p>
       <label class="field">Date
         <input type="date" name="date" value="${escapeHtml(date)}" data-testid="form-date">
       </label>
@@ -60,6 +69,21 @@ export function render(root, { state, params, commit }) {
   const sw = form.querySelector('[data-switch]');
   const error = form.querySelector('[data-testid=form-error]');
 
+  const paidBox = form.querySelector('[data-paidwith]');
+  const paidChips = form.querySelector('[data-testid=form-paidwith]');
+  const noCards = form.querySelector('[data-testid=form-no-cards]');
+  const saveBtn = form.querySelector('[data-testid=form-save]');
+  function drawPaidWith() {
+    // An edited card spend keeps the row even with no cards left, so it can be switched to Account.
+    const show = kind === 'spend' && (cards.length > 0 || storedCard !== '');
+    paidBox.hidden = !show;
+    if (!show) { paidChips.innerHTML = ''; return; }
+    const extra = [paidWith, storedCard].find((c) => c && !cards.includes(c));
+    const names = extra ? [...cards, extra] : cards;
+    const pill = (id, value, label, on) => `<label class="chip"><input type="radio" name="paidwith" value="${escapeHtml(value)}" data-testid="${id}"${on ? ' checked' : ''}><span>${escapeHtml(label)}</span></label>`;
+    paidChips.innerHTML = pill('paidwith-account', '', 'Account', paidWith === '')
+      + names.map((n, i) => pill(`paidwith-${i}`, n, n, n === paidWith)).join('');
+  }
   const hint = form.querySelector('[data-testid=form-khairat-hint]');
   function drawHint() {
     const amt = parseAmount(form.amount.value);
@@ -68,13 +92,17 @@ export function render(root, { state, params, commit }) {
     if (show) hint.textContent = `1% (${formatINR(Math.round(amt / 100))}) goes to Khairat`;
   }
   function drawKind() {
-    const list = state.categories[kind];
+    const list = categoriesFor(state, kind);
     // Keep the entry's own category selectable even if it was since removed.
     const shown = entry && kind === entry.kind && !list.includes(entry.category) ? [...list, entry.category] : list;
     if (!shown.includes(category)) category = shown[0];
     chips.innerHTML = shown.map((c) =>
       `<label class="chip"><input type="radio" name="category" value="${escapeHtml(c)}"${c === category ? ' checked' : ''}><span>${escapeHtml(c)}</span></label>`).join('');
     sw.hidden = kind !== 'spend';
+    const blocked = kind === 'cardbill' && shown.length === 0;
+    noCards.hidden = !blocked;
+    saveBtn.disabled = blocked;
+    drawPaidWith();
     if (kind !== 'spend') { form.avoidable.checked = false; form.avoidable.setAttribute('aria-checked', 'false'); }
     drawHint();
   }
@@ -86,9 +114,13 @@ export function render(root, { state, params, commit }) {
 
   form.addEventListener('change', (ev) => {
     if (ev.target.name === 'avoidable') ev.target.setAttribute('aria-checked', String(ev.target.checked));
+    if (ev.target.name === 'paidwith') paidWith = ev.target.value;
     if (ev.target.name === 'category') { category = ev.target.value; drawHint(); }
     if (ev.target.name === 'kind') {
       kind = ev.target.value;
+      if (entry && kind === entry.kind) category = entry.category;
+      else if (kind === 'cardbill' && typeof params.card === 'string' && cards.includes(params.card)) category = params.card;
+      else category = null;
       drawKind();
     }
   });
@@ -110,6 +142,7 @@ export function render(root, { state, params, commit }) {
       avoidable: kind === 'spend' && form.avoidable.checked,
       note: form.note.value,
     };
+    if (kind === 'spend') fields.paidWith = paidWith;
     try {
       const next = entry ? updateEntry(state, entry.id, fields) : addEntry(state, fields);
       commit(next, { rerender: false });

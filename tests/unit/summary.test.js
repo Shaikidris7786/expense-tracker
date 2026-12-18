@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { summarize, monthSummary, daySummary, khairatShare, khairatHistory, fundProgress } from '../../src/summary.js';
+import { summarize, monthSummary, daySummary, khairatShare, khairatHistory, fundProgress, cardDues } from '../../src/summary.js';
 
 let n = 0;
 const e = (date, kind, category, rupees, extra = {}) => ({
@@ -164,4 +164,66 @@ test('fundProgress: met, missed without carry-over, no-target fund', () => {
   assert.equal(nov[1].savedThisMonth, 300000);
   const odd = { categories: { saving: ['toString'] }, fundTargets: {}, entries: [] };
   assert.deepEqual(fundProgress(odd, '2026-12'), []);
+});
+
+const cardFixture = () => [
+  e('2026-12-01', 'earning', 'Salary', 80000),
+  e('2026-12-02', 'spend', 'Food', 10000),
+  e('2026-12-03', 'spend', 'Food', 6000, { paidWith: 'HDFC' }),
+  e('2026-12-04', 'cardbill', 'HDFC', 4000),
+];
+
+test('card spends and bills: cardSpent, cardBillsPaid, Free, and no leak into other totals', () => {
+  const s = monthSummary(cardFixture(), '2026-12');
+  assert.equal(s.spent, 1600000);
+  assert.equal(s.cardSpent, 600000);
+  assert.equal(s.cardBillsPaid, 400000);
+  assert.equal(s.khairatSetAside, 80000);
+  assert.equal(s.free, 6520000);
+  assert.equal(s.invested, 0);
+  assert.equal(s.saved, 0);
+  assert.equal(s.khairatGiven, 0);
+  assert.deepEqual(s.byCategory, [{ category: 'Food', amount: 1600000 }]);
+});
+
+test('cardDues: running due per card, shown up to the viewed month', () => {
+  const list = [...cardFixture(), e('2027-01-05', 'cardbill', 'HDFC', 3000)];
+  assert.deepEqual(cardDues(list, ['HDFC'], '2026-12'), {
+    total: 200000,
+    rows: [{ name: 'HDFC', due: 200000, spentThisMonth: 600000, removed: false }],
+  });
+  assert.deepEqual(cardDues(list, ['HDFC'], '2027-01'), {
+    total: -100000,
+    rows: [{ name: 'HDFC', due: -100000, spentThisMonth: 0, removed: false }],
+  });
+});
+
+test('cardDues: bills larger than the card spends give a negative due', () => {
+  const list = [...cardFixture(), e('2027-01-05', 'cardbill', 'HDFC', 30000)];
+  assert.equal(cardDues(list, ['HDFC'], '2027-01').rows[0].due, -2800000);
+  assert.equal(cardDues(list, ['HDFC'], '2026-12').rows[0].due, 200000);
+});
+
+test('cardDues: cards in order, then removed cards from entries sorted by name', () => {
+  const list = [
+    ...cardFixture(),
+    e('2026-12-06', 'spend', 'Travel', 1000, { paidWith: 'Old' }),
+    e('2026-12-07', 'spend', 'Travel', 500, { paidWith: 'Axis' }),
+  ];
+  const d = cardDues(list, ['HDFC', 'Zed'], '2026-12');
+  assert.deepEqual(d.rows, [
+    { name: 'HDFC', due: 200000, spentThisMonth: 600000, removed: false },
+    { name: 'Zed', due: 0, spentThisMonth: 0, removed: false },
+    { name: 'Axis', due: 50000, spentThisMonth: 50000, removed: true },
+    { name: 'Old', due: 100000, spentThisMonth: 100000, removed: true },
+  ]);
+  assert.equal(d.total, 200000 + 50000 + 100000);
+});
+
+test('cardDues: empty input gives no rows and zero total', () => {
+  assert.deepEqual(cardDues([], [], '2026-12'), { total: 0, rows: [] });
+  assert.deepEqual(cardDues([e('2026-12-01', 'earning', 'Salary', 10)], ['HDFC'], '2026-12'), {
+    total: 0,
+    rows: [{ name: 'HDFC', due: 0, spentThisMonth: 0, removed: false }],
+  });
 });
