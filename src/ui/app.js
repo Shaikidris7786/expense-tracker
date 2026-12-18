@@ -6,6 +6,7 @@ import * as day from './day.js';
 import * as settings from './settings.js';
 import * as khairat from './khairat.js';
 import * as cards from './cards.js';
+import { showToast } from './toast.js';
 
 let state = null;
 let root = null;
@@ -93,14 +94,53 @@ function boot() {
   state = loadState(localStorage);
   window.addEventListener('hashchange', render);
   render();
+  announceUpdate();
   registerOffline();
 }
 
 // Offline support is a bonus: no failure here may ever break the app.
 function registerOffline() {
   try {
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).then((reg) => {
+        // iOS resumes Home Screen apps instead of relaunching them, so look for a new version on every return.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') reg.update().catch(() => {});
+        });
+      }).catch(() => {});
+      watchForUpdate();
+    }
     navigator.storage?.persist?.()?.catch?.(() => {});
+  } catch { /* ignore */ }
+}
+
+const UPDATED_FLAG = 'expenses.just-updated';
+const isTyping = () => /^#\/(add|edit)\b/.test(location.hash);
+
+// When a new version takes control, reload so it is used straight away, but never while an
+// entry is being typed: then wait until the user leaves the form. Data is never touched.
+function watchForUpdate() {
+  if (!navigator.serviceWorker.controller) return; // first install: nothing old to replace
+  let reloading = false;
+  const reload = () => {
+    if (reloading) return;
+    reloading = true;
+    try { sessionStorage.setItem(UPDATED_FLAG, '1'); } catch { /* ignore */ }
+    location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!isTyping()) return reload();
+    const onLeave = () => { if (!isTyping()) { window.removeEventListener('hashchange', onLeave); reload(); } };
+    window.addEventListener('hashchange', onLeave);
+  });
+}
+
+function announceUpdate() {
+  try {
+    if (sessionStorage.getItem(UPDATED_FLAG)) {
+      sessionStorage.removeItem(UPDATED_FLAG);
+      showToast('App updated');
+    }
   } catch { /* ignore */ }
 }
 
