@@ -4,8 +4,11 @@ import { shiftMonth, formatMonthHeading, formatDayHeading, todayISO, monthOf } f
 import { escapeHtml } from './html.js';
 import { renderEntryRow } from './entry-row.js';
 import { jumpButton } from './jump.js';
+import { dueRecurring, dueDate } from '../recurring.js';
+import { markRecurringHandled } from '../store.js';
+import { showToast } from './toast.js';
 
-export function render(root, { state, params, navigate }) {
+export function render(root, { state, params, navigate, commit }) {
   const ym = params.month;
   const s = monthSummary(state.entries, ym, state.khairatExempt);
   const free = formatINR(s.free);
@@ -40,6 +43,14 @@ export function render(root, { state, params, navigate }) {
         ${f.target > 0 ? `<div class="bar-track"><div class="bar-fill fund-fill" style="width:${pct}%${f.savedThisMonth > 0 ? ';min-width:4px' : ''}"></div></div>` : ''}</div>`;
     }).join('')}</div>`
     : '';
+  const today = todayISO();
+  const due = monthOf(today) === ym ? dueRecurring(state, today) : [];
+  const dueCard = due.length
+    ? `<div class="card due-card" data-testid="due-card"><h2>Due</h2>${due.map((r) => `<div class="due-row" data-testid="due-row" data-id="${escapeHtml(r.id)}">
+        <div class="due-info"><span class="due-title">${escapeHtml(r.category)} · ${formatINR(r.amount)}</span><span class="due-date">${formatDayHeading(dueDate(r, ym))}</span></div>
+        <a class="due-btn due-add" href="#/add?recurring=${encodeURIComponent(r.id)}" data-testid="due-add">Add</a>
+        <button type="button" class="due-btn due-skip" data-testid="due-skip">Skip</button></div>`).join('')}</div>`
+    : '';
   const days = s.days.map((d) => `<section class="day-group card" data-testid="day-group" data-date="${d.date}">
       <a class="day-head" href="#/day/${d.date}" data-testid="day-link"><span>${formatDayHeading(d.date)}</span>${d.summary.spent > 0 ? `<span>${formatINR(d.summary.spent)}</span>` : ''}</a>
       ${d.entries.map((e) => renderEntryRow(e)).join('')}</section>`).join('');
@@ -60,12 +71,20 @@ export function render(root, { state, params, navigate }) {
     <p class="month-subline" data-testid="month-subline">Saved ${formatINR(s.saved)} · Khairat set aside ${formatINR(s.khairatSetAside)}</p>
     <p class="avoidable-line">Avoidable <strong data-testid="total-avoidable">${formatINR(s.avoidable)}</strong></p>
     ${bars ? `<div class="card cats">${bars}</div>` : ''}
+    ${dueCard}
     ${cardsCard}
     ${khairatCard}
     ${fundsCard}
     ${days || '<div class="card empty" data-testid="empty-month">No entries this month yet. Tap Add to add one.</div>'}
     <a class="add-bar" href="#/add?date=${encodeURIComponent(todayForAdd(ym))}" data-testid="add-button" aria-label="Add entry">Add</a>
   </section>`;
+  root.querySelector('[data-testid=due-card]')?.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-testid=due-skip]');
+    if (!btn) return;
+    const id = btn.closest('[data-id]').dataset.id;
+    commit(markRecurringHandled(state, id, ym));
+    showToast('Skipped for this month');
+  });
   root.querySelector('[data-testid=month-day-picker]').addEventListener('change', (ev) => {
     if (ev.target.value) navigate(`#/day/${ev.target.value}`);
   });

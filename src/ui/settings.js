@@ -1,4 +1,4 @@
-import { addCard, renameCard, deleteCard, addCategory, renameCategory, deleteCategory, setFundTarget, setKhairatExempt, FALLBACK } from '../store.js';
+import { addCard, renameCard, deleteCard, addCategory, renameCategory, deleteCategory, setFundTarget, setKhairatExempt, updateRecurring, deleteRecurring, FALLBACK } from '../store.js';
 import { cardDues } from '../summary.js';
 import { toCSV } from '../csv.js';
 import { planImport, applyImport } from '../importer.js';
@@ -74,6 +74,11 @@ export function render(root, { state, commit, params }) {
       <p class="help">Spends paid with a card build up its due. Pay it with a Card bill.</p>
       <div data-slot="cards"></div>
     </div>
+    <div class="card pad" data-testid="recurring-settings">
+      <h2>Recurring</h2>
+      <p class="help">Monthly entries you are prompted to add. Nothing is logged until you tap Add.</p>
+      <div data-slot="recurring"></div>
+    </div>
     <div class="card pad">
       <h2>Categories</h2>
       <div data-slot="categories"></div>
@@ -89,6 +94,7 @@ export function render(root, { state, commit, params }) {
   const fundSlot = q('[data-slot=funds]');
   const khairatSlot = q('[data-slot=khairat]');
   const cardSlot = q('[data-slot=cards]');
+  const recSlot = q('[data-slot=recurring]');
 
   q('[data-testid=export-button]').addEventListener('click', () => exportCSV(current.entries));
 
@@ -311,11 +317,70 @@ export function render(root, { state, commit, params }) {
     }
   });
 
+  // ---- Recurring ----
+  function drawRecurring() {
+    const list = current.recurring || [];
+    recSlot.innerHTML = list.length ? `<ul class="cat-list">
+      ${list.map((r, i) => `<li class="cat-item recurring-item" data-testid="recurring-item" data-id="${escapeHtml(r.id)}">
+        <span class="cat-name">${escapeHtml(r.category)} · ${escapeHtml(formatINR(r.amount))} · day ${r.day}</span>
+        <input type="text" inputmode="decimal" autocomplete="off" aria-label="Amount for ${escapeHtml(r.category)}" class="fund-target recurring-amount" data-testid="recurring-amount-${i}" value="${escapeHtml(rupees(r.amount))}">
+        <select class="recurring-day" aria-label="Day of month for ${escapeHtml(r.category)}" data-testid="recurring-day-${i}">
+          ${Array.from({ length: 31 }, (_, d) => `<option value="${d + 1}"${d + 1 === r.day ? ' selected' : ''}>${d + 1}</option>`).join('')}
+        </select>
+        <button type="button" class="link danger-text" data-action="delete-recurring" data-testid="recurring-delete">Delete</button>
+      </li>`).join('')}
+    </ul>` : '<p class="help">Turn on Repeat every month when adding an entry.</p>';
+    recSlot.insertAdjacentHTML('beforeend', `<p class="error" role="alert"${sectionErrors.recurring ? '' : ' hidden'}>${escapeHtml(sectionErrors.recurring || '')}</p>`);
+  }
+  function showRecurringError(msg) {
+    sectionErrors.recurring = msg;
+    const p = recSlot.querySelector('p.error');
+    p.textContent = msg;
+    p.hidden = !msg;
+  }
+  function saveRecurring(li, fields) {
+    try {
+      const next = updateRecurring(current, li.dataset.id, fields);
+      commit(next, { rerender: false });
+      current = next;
+    } catch (err) { showRecurringError(err.message); return false; }
+    showRecurringError('');
+    const r = current.recurring.find((x) => x.id === li.dataset.id);
+    li.querySelector('.cat-name').textContent = `${r.category} · ${formatINR(r.amount)} · day ${r.day}`;
+    li.querySelector('.recurring-amount').value = rupees(r.amount);
+    showToast('Saved');
+    return true;
+  }
+  recSlot.addEventListener('change', (ev) => {
+    const li = ev.target.closest('li[data-id]');
+    if (!li) return;
+    if (ev.target.matches('.recurring-amount')) {
+      const paise = parseAmount(ev.target.value.trim());
+      if (paise === null || paise <= 0) { showRecurringError('Enter an amount like 5000 or 5000.50.'); return; }
+      saveRecurring(li, { amount: paise });
+    } else if (ev.target.matches('.recurring-day')) {
+      saveRecurring(li, { day: Number(ev.target.value) });
+    }
+  });
+  recSlot.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-action=delete-recurring]');
+    if (!btn) return;
+    const li = btn.closest('li');
+    const r = current.recurring.find((x) => x.id === li.dataset.id);
+    if (!r || !confirm(`Delete the monthly ${r.category} entry? Past entries stay.`)) return;
+    const next = deleteRecurring(current, r.id);
+    commit(next, { rerender: false });
+    current = next;
+    sectionErrors.recurring = '';
+    drawRecurring();
+  });
+
   function drawAll() {
     drawCategories();
     drawCards();
     drawFunds();
     drawKhairat();
+    drawRecurring();
   }
 
   // Run a store operation; show its error inline, otherwise save and redraw.
