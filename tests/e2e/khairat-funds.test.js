@@ -310,7 +310,7 @@ describe('Settings: savings funds, Khairat switches, upgrade', () => {
     await context.close();
   });
 
-  test('upgrade: realistic version 1 data keeps its entries and totals, defaults appear, version becomes 2 on save', async () => {
+  test('upgrade: realistic version 1 data keeps its entries and totals, defaults appear, version becomes 3 on save', async () => {
     const v1 = {
       version: 1,
       entries: [
@@ -334,7 +334,7 @@ describe('Settings: savings funds, Khairat switches, upgrade', () => {
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('expenses.v1')).version), 1);
     await tid(page, 'fund-target-0').fill('100');
     await tid(page, 'fund-target-0').blur();
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('expenses.v1')).version), 2);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('expenses.v1')).version), 3);
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('expenses.v1-backup')).version), 1);
     await page.goto(server.url + '#/month/2026-11');
     assert.equal(await page.locator('[data-testid=entry-row]').count(), 3);

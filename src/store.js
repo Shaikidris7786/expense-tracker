@@ -3,7 +3,9 @@ import { isValidISODate } from './dates.js';
 export const STORAGE_KEY = 'expenses.v1';
 export const BACKUP_KEY = 'expenses.corrupt-backup';
 export const V1_BACKUP_KEY = 'expenses.v1-backup';
-export const KINDS = ['earning', 'spend', 'investment', 'saving', 'khairat'];
+export const KINDS = ['earning', 'spend', 'investment', 'saving', 'khairat', 'cardbill'];
+// Kinds that have a category list. A card bill's "category" is a card name, so it has none and no fallback.
+const CATEGORY_KINDS = KINDS.filter((k) => k !== 'cardbill');
 export const FALLBACK = { spend: 'Miscellaneous', earning: 'Other', investment: 'Other', saving: 'General savings', khairat: 'Other' };
 const DEFAULT_EXEMPT = ['Refund', 'Loan repaid'];
 
@@ -18,7 +20,7 @@ function defaultCategories() {
 }
 
 export function defaultState() {
-  return { version: 2, entries: [], categories: defaultCategories(), khairatExempt: [...DEFAULT_EXEMPT], fundTargets: {} };
+  return { version: 3, cards: [], entries: [], categories: defaultCategories(), khairatExempt: [...DEFAULT_EXEMPT], fundTargets: {} };
 }
 
 export function loadState(storage) {
@@ -44,7 +46,7 @@ export function loadState(storage) {
   const upgrading = !(typeof parsed.version === 'number' && parsed.version >= 2);
   if (upgrading && storage.getItem(V1_BACKUP_KEY) === null) safeBackup(storage, V1_BACKUP_KEY, raw);
   const categories = {};
-  for (const kind of KINDS) {
+  for (const kind of CATEGORY_KINDS) {
     const list = Array.isArray(cats[kind]) ? cats[kind].filter((c) => typeof c === 'string') : defaults[kind];
     if (upgrading && kind === 'earning') insertBefore(list, ['Refund', 'Loan repaid'], 'Other');
     if (upgrading && kind === 'spend') insertBefore(list, ['Loan given'], 'Miscellaneous');
@@ -62,7 +64,13 @@ export function loadState(storage) {
       if (Number.isInteger(v) && v >= 0) setOwn(fundTargets, name, v);
     }
   }
-  return { ...parsed, version: 2, entries, categories, khairatExempt, fundTargets };
+  const cards = [];
+  if (Array.isArray(parsed.cards)) {
+    for (const c of parsed.cards) {
+      if (typeof c === 'string' && c.trim() !== '' && !hasName(cards, c)) cards.push(c);
+    }
+  }
+  return { ...parsed, version: 3, cards, entries, categories, khairatExempt, fundTargets };
 }
 
 // Only for the v1 upgrade copy: the upgraded state keeps every entry, so a failed copy (e.g. quota) loses nothing.
@@ -93,12 +101,26 @@ function cleanEntry(e) {
   if (!e || typeof e !== 'object' || typeof e.id !== 'string' || typeof e.category !== 'string') return null;
   if (typeof e.date !== 'string' || !isValidISODate(e.date) || !KINDS.includes(e.kind)) return null;
   if (!Number.isInteger(e.amount) || e.amount <= 0) return null;
-  return {
-    ...e,
+  const { paidWith, ...rest } = e;
+  const clean = {
+    ...rest,
     note: typeof e.note === 'string' ? e.note : '',
     avoidable: e.kind === 'spend' && e.avoidable === true,
     createdAt: typeof e.createdAt === 'number' && Number.isFinite(e.createdAt) ? e.createdAt : 0,
   };
+  // Only a card spend keeps paidWith; absent means Account.
+  const pw = normPaidWith(paidWith);
+  if (e.kind === 'spend' && pw) clean.paidWith = pw;
+  return clean;
+}
+
+// '' / 'account' / non-strings mean Account, which is stored as no field at all.
+function normPaidWith(v) {
+  return typeof v === 'string' && v !== '' && v !== 'account' ? v : '';
+}
+
+export function categoriesFor(state, kind) {
+  return kind === 'cardbill' ? state.cards : state.categories[kind];
 }
 
 export function saveState(storage, state) {
@@ -111,11 +133,14 @@ function validate(state, f, existing = null) {
   if (!Number.isInteger(f.amount) || f.amount <= 0) throw new Error('Amount must be greater than zero.');
   // An edit may keep the entry's current category even if it was since removed from the list.
   const unchanged = existing && existing.kind === f.kind && existing.category === f.category;
-  if (!unchanged && !state.categories[f.kind].includes(f.category)) throw new Error(`Unknown ${f.kind} category: ${f.category}`);
+  if (!unchanged && !categoriesFor(state, f.kind).includes(f.category)) throw new Error(`Unknown ${f.kind} category: ${f.category}`);
+  const pw = f.kind === 'spend' ? normPaidWith(f.paidWith) : '';
+  const keepsPw = existing && existing.kind === 'spend' && existing.paidWith === pw;
+  if (pw && !keepsPw && !state.cards.includes(pw)) throw new Error(`Unknown card: ${pw}`);
 }
 
 function normalize(f) {
-  return {
+  const out = {
     date: f.date,
     kind: f.kind,
     category: f.category,
@@ -123,6 +148,9 @@ function normalize(f) {
     avoidable: f.kind === 'spend' && f.avoidable === true,
     note: typeof f.note === 'string' ? f.note.trim() : '',
   };
+  const pw = f.kind === 'spend' ? normPaidWith(f.paidWith) : '';
+  if (pw) out.paidWith = pw;
+  return out;
 }
 
 export function addEntry(state, fields, now = Date.now()) {
@@ -145,7 +173,7 @@ export function deleteEntry(state, id) {
 }
 
 function checkKind(kind) {
-  if (!KINDS.includes(kind)) throw new Error(`Unknown kind: ${kind}`);
+  if (!CATEGORY_KINDS.includes(kind)) throw new Error(`Unknown kind: ${kind}`);
 }
 
 function cleanName(name) {
@@ -218,4 +246,42 @@ export function setKhairatExempt(state, name, exempt) {
   const has = state.khairatExempt.includes(name);
   if (exempt === has) return state;
   return { ...state, khairatExempt: exempt ? [...state.khairatExempt, name] : state.khairatExempt.filter((c) => c !== name) };
+}
+
+function cleanCardName(name) {
+  const n = typeof name === 'string' ? name.trim() : '';
+  if (!n) throw new Error('Enter a card name.');
+  return n;
+}
+
+export function addCard(state, name) {
+  const n = cleanCardName(name);
+  if (hasName(state.cards, n)) throw new Error('A card with that name already exists.');
+  return { ...state, cards: [...state.cards, n] };
+}
+
+export function renameCard(state, oldName, newName) {
+  if (!state.cards.includes(oldName)) throw new Error(`Unknown card: ${oldName}`);
+  const n = cleanCardName(newName);
+  if (hasName(state.cards.filter((c) => c !== oldName), n)) throw new Error('A card with that name already exists.');
+  return {
+    ...state,
+    cards: state.cards.map((c) => (c === oldName ? n : c)),
+    entries: state.entries.map((e) => {
+      if (e.kind === 'spend' && e.paidWith === oldName) return { ...e, paidWith: n };
+      if (e.kind === 'cardbill' && e.category === oldName) return { ...e, category: n };
+      return e;
+    }),
+  };
+}
+
+export function deleteCard(state, name) {
+  if (!state.cards.includes(name)) throw new Error(`Unknown card: ${name}`);
+  let due = 0;
+  for (const e of state.entries) {
+    if (e.kind === 'spend' && e.paidWith === name) due += e.amount;
+    else if (e.kind === 'cardbill' && e.category === name) due -= e.amount;
+  }
+  if (due !== 0) throw new Error('Pay off this card first.');
+  return { ...state, cards: state.cards.filter((c) => c !== name) };
 }
