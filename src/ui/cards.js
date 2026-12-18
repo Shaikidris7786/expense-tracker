@@ -8,8 +8,8 @@ export function render(root, { state, params }) {
   const ym = params.month;
   const d = cardDues(state.entries, state.cards, ym);
   const rows = d.rows.map((r) => {
-    const pay = !r.removed && r.due > 0
-      ? `<a class="card-pay" href="#/add?kind=cardbill&card=${encodeURIComponent(r.name)}&amount=${r.due}" data-testid="card-pay">Pay bill</a>`
+    const pay = !r.removed
+      ? `<a class="card-pay" href="#/add?kind=cardbill&card=${encodeURIComponent(r.name)}${r.due > 0 ? `&amount=${r.due}` : ''}" data-testid="card-pay">Pay bill</a>`
       : '';
     return `<div class="card card-row" data-testid="card-row" data-card="${escapeHtml(r.name)}">
       <div class="kv"><span class="card-name">${escapeHtml(r.name)}${r.removed ? ' (removed)' : ''}</span><strong class="${r.due < 0 ? 'credit' : ''}" data-testid="card-due">${dueText(r.due)}</strong></div>

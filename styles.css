@@ -174,3 +174,4 @@ a.cards-card { display: block; color: var(--text); text-decoration: none; paddin
 .card-row .card-pay { display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 6px 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 600; }
 .card-row .kv > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .inline-link { color: var(--accent); }
+.card.empty a.inline-link { display: inline-flex; align-items: center; min-height: 44px; }

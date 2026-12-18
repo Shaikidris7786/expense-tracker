@@ -254,7 +254,28 @@ describe('entry form: payment mode and card bill', () => {
     const row = page.locator('[data-testid=card-row][data-card=Old]');
     assert.match(await row.innerText(), /Old \(removed\)/);
     assert.equal(await row.getByTestId('card-pay').count(), 0);
-    assert.equal(await page.locator('[data-testid=card-row][data-card=HDFC]').getByTestId('card-pay').count(), 0, 'no pay link when due is 0');
+    const active = page.locator('[data-testid=card-row][data-card=HDFC]').getByTestId('card-pay');
+    assert.equal(await active.count(), 1, 'active card with due 0 still shows Pay bill');
+    const href = await active.getAttribute('href');
+    assert.ok(href.includes('card=HDFC') && !href.includes('amount='), href);
+    await context.close();
+  });
+
+  test('Cards screen credit row and total tile show Credit in green', async () => {
+    const entries = [...dueFixture(), e('b5', 'cardbill', 'HDFC', 300000, '2027-01-05')];
+    const { context, page } = await open('#/cards?month=2027-01', { cards: ['HDFC'], entries });
+    const due = page.locator('[data-testid=card-row][data-card=HDFC]').getByTestId('card-due');
+    assert.match(await due.innerText(), /Credit ₹1,000/);
+    assert.equal(await due.evaluate((n) => getComputedStyle(n).color), 'rgb(26, 143, 60)');
+    assert.match(await page.locator('.cards-total-tile').innerText(), /Total credit\s+₹1,000/);
+    assert.equal(await tid(page, 'cards-total').evaluate((n) => getComputedStyle(n).color), 'rgb(26, 143, 60)');
+    await context.close();
+  });
+
+  test('Cards screen empty-state Settings link is at least 44px tall', async () => {
+    const { context, page } = await open('#/cards', { cards: [] });
+    const box = await tid(page, 'cards-empty').locator('a').boundingBox();
+    assert.ok(box.height >= 44, JSON.stringify(box));
     await context.close();
   });
 
