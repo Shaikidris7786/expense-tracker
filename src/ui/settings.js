@@ -1,4 +1,5 @@
-import { addCategory, renameCategory, deleteCategory, setFundTarget, setKhairatExempt, FALLBACK } from '../store.js';
+import { addCard, renameCard, deleteCard, addCategory, renameCategory, deleteCategory, setFundTarget, setKhairatExempt, FALLBACK } from '../store.js';
+import { cardDues } from '../summary.js';
 import { toCSV } from '../csv.js';
 import { planImport, applyImport } from '../importer.js';
 import { formatINR, parseAmount } from '../money.js';
@@ -68,6 +69,11 @@ export function render(root, { state, commit, params }) {
       <p class="help">Switch on the earnings that put 1% into the Khairat fund.</p>
       <div data-slot="khairat"></div>
     </div>
+    <div class="card pad" data-testid="cards-settings">
+      <h2>Credit cards</h2>
+      <p class="help">Spends paid with a card build up its due. Pay it with a Card bill.</p>
+      <div data-slot="cards"></div>
+    </div>
     <div class="card pad">
       <h2>Categories</h2>
       <div data-slot="categories"></div>
@@ -82,6 +88,7 @@ export function render(root, { state, commit, params }) {
   const catSlot = q('[data-slot=categories]');
   const fundSlot = q('[data-slot=funds]');
   const khairatSlot = q('[data-slot=khairat]');
+  const cardSlot = q('[data-slot=cards]');
 
   q('[data-testid=export-button]').addEventListener('click', () => exportCSV(current.entries));
 
@@ -98,12 +105,13 @@ export function render(root, { state, commit, params }) {
   function drawPreview() {
     if (!plan) { previewSlot.innerHTML = ''; return; }
     const chosen = includeDupes ? [...plan.rows, ...plan.duplicates] : plan.rows;
-    const totals = { earning: 0, spend: 0, investment: 0, saving: 0, khairat: 0 };
+    const totals = { earning: 0, spend: 0, investment: 0, saving: 0, khairat: 0, cardbill: 0 };
     for (const r of chosen) totals[r.kind] = (totals[r.kind] || 0) + r.amount;
     const n = chosen.length;
     previewSlot.innerHTML = `<div class="preview" data-testid="import-preview">
       <p><strong>${n} to add</strong></p>
-      <p>Earned ${escapeHtml(formatINR(totals.earning))} · Spent ${escapeHtml(formatINR(totals.spend))} · Invested ${escapeHtml(formatINR(totals.investment))} · Saved ${escapeHtml(formatINR(totals.saving))} · Khairat given ${escapeHtml(formatINR(totals.khairat))}</p>
+      <p>Earned ${escapeHtml(formatINR(totals.earning))} · Spent ${escapeHtml(formatINR(totals.spend))} · Invested ${escapeHtml(formatINR(totals.investment))} · Saved ${escapeHtml(formatINR(totals.saving))} · Khairat given ${escapeHtml(formatINR(totals.khairat))} · Card bills ${escapeHtml(formatINR(totals.cardbill))}</p>
+      ${plan.newCards.length ? `<p>New cards: ${plan.newCards.map(escapeHtml).join(', ')}</p>` : ''}
       ${plan.newCategories.length ? `<p>New categories: ${plan.newCategories.map((c) => `${escapeHtml(c.name)} (${escapeHtml(c.kind)})`).join(', ')}</p>` : ''}
       ${plan.duplicates.length ? `<p>${plural(plan.duplicates.length, 'likely duplicate', 'likely duplicates')}</p>
         <label class="field switch-row"><span>Include duplicates</span>
@@ -261,8 +269,51 @@ export function render(root, { state, commit, params }) {
     }
   });
 
+  // ---- Credit cards ----
+  function drawCards() {
+    const dues = new Map(cardDues(current.entries, current.cards, '9999-12').rows.map((r) => [r.name, r.due]));
+    cardSlot.innerHTML = `<ul class="cat-list">
+      ${current.cards.map((name) => {
+        const due = dues.get(name) || 0;
+        const note = due > 0 ? `${formatINR(due)} still due` : due < 0 ? `${formatINR(-due)} credit` : '';
+        return `<li class="cat-item card-item" data-name="${escapeHtml(name)}">
+          <span class="cat-name">${escapeHtml(name)}${note ? ` <span class="card-due-note" data-testid="card-due-note">${escapeHtml(note)}</span>` : ''}</span>
+          <button type="button" class="link" data-action="rename" data-testid="card-rename">Rename</button>
+          <button type="button" class="link danger-text" data-action="remove" data-testid="card-remove"${due !== 0 ? ' disabled' : ''}>Remove</button>
+        </li>`;
+      }).join('')}
+    </ul>
+    <form class="cat-add" data-kind="card">
+      <input type="text" autocomplete="off" placeholder="New card" aria-label="New card" value="${escapeHtml(drafts.card || '')}" data-testid="card-add">
+      <button type="submit" data-testid="card-add-button">Add card</button>
+    </form>
+    <p class="error" role="alert"${sectionErrors.card ? '' : ' hidden'}>${escapeHtml(sectionErrors.card || '')}</p>`;
+    if (focusKind === 'card') cardSlot.querySelector('[data-testid=card-add]')?.focus();
+    if (focusKind === 'card') focusKind = null;
+  }
+  cardSlot.addEventListener('input', (ev) => {
+    if (ev.target.dataset.testid === 'card-add') drafts.card = ev.target.value;
+  });
+  cardSlot.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    apply('card', (s) => addCard(s, drafts.card || ''), true);
+  });
+  cardSlot.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-action]');
+    if (!btn || btn.disabled) return;
+    const name = btn.closest('li').dataset.name;
+    if (btn.dataset.action === 'rename') {
+      const next = prompt('Rename card', name);
+      if (next === null || next === name) return;
+      apply('card', (s) => renameCard(s, name, next));
+    } else if (confirm(`Remove "${name}"? Past entries keep its name.`)) {
+      apply('card', (s) => deleteCard(s, name));
+    }
+  });
+
   function drawAll() {
     drawCategories();
+    drawCards();
     drawFunds();
     drawKhairat();
   }

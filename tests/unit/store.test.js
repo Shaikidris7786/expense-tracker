@@ -539,3 +539,17 @@ test('removed card names are not re-added to cards on load', () => {
   assert.deepEqual(st.cards, []);
   assert.equal(st.entries[0].paidWith, 'Gone');
 });
+
+test("a card named 'Account' in any case is reserved, in addCard and renameCard", () => {
+  for (const n of ['Account', 'account', ' ACCOUNT ']) {
+    assert.throws(() => addCard(defaultState(), n), /That name is reserved\./);
+  }
+  const st = addCard(defaultState(), 'HDFC');
+  assert.throws(() => renameCard(st, 'HDFC', 'aCCount'), /That name is reserved\./);
+  assert.deepEqual(addCard(defaultState(), 'Accounts').cards, ['Accounts']);
+});
+
+test('loadState keeps trimmed card names', () => {
+  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify({ version: 3, entries: [], categories: defaultState().categories, cards: ['  HDFC ', 'hdfc', 'Amex'] }) });
+  assert.deepEqual(loadState(s).cards, ['HDFC', 'Amex']);
+});

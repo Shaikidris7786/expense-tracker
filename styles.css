@@ -175,3 +175,6 @@ a.cards-card { display: block; color: var(--text); text-decoration: none; paddin
 .card-row .kv > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .inline-link { color: var(--accent); }
 .card.empty a.inline-link { display: inline-flex; align-items: center; min-height: 44px; }
+
+.card-due-note { display: block; font-size: 13px; color: var(--muted); }
+.cat-item .link:disabled { opacity: 0.4; }

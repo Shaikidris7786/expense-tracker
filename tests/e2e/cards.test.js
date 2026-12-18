@@ -345,6 +345,166 @@ describe('entry form: payment mode and card bill', () => {
     }
   });
 
+  // --- Task 6: Settings Credit cards, import preview, upgrade ---
+  const cardItem = (page, name) => page.locator(`[data-testid=cards-settings] .card-item[data-name="${name}"]`);
+
+  test('Settings: add HDFC, duplicate "hdfc" shows an inline alert, Account is reserved', async () => {
+    const { context, page } = await open('#/settings', { cards: [] });
+    assert.ok(await tid(page, 'cards-settings').getByRole('heading', { name: 'Credit cards' }).isVisible());
+    await tid(page, 'card-add').fill('HDFC');
+    await tid(page, 'card-add-button').click();
+    assert.equal(await page.locator('[data-testid=cards-settings] .card-item').count(), 1);
+    assert.deepEqual((await stored(page)).cards, ['HDFC']);
+    await tid(page, 'card-add').fill('hdfc');
+    await tid(page, 'card-add-button').click();
+    assert.equal(await tid(page, 'cards-settings').getByRole('alert').innerText(), 'A card with that name already exists.');
+    assert.equal(await tid(page, 'card-add').inputValue(), 'hdfc');
+    await tid(page, 'card-add').fill('account');
+    await tid(page, 'card-add-button').click();
+    assert.equal(await tid(page, 'cards-settings').getByRole('alert').innerText(), 'That name is reserved.');
+    assert.deepEqual((await stored(page)).cards, ['HDFC']);
+    await context.close();
+  });
+
+  test('Settings: rename HDFC to Regalia; the existing card spend tag reads Regalia', async () => {
+    const entries = [e('a1', 'spend', 'Food', 200000, '2026-12-10', { paidWith: 'HDFC' })];
+    const { context, page } = await open('#/settings', { cards: ['HDFC'], entries });
+    page.once('dialog', (d) => d.accept('Regalia'));
+    await cardItem(page, 'HDFC').getByTestId('card-rename').click();
+    assert.equal(await cardItem(page, 'Regalia').count(), 1);
+    const st = await stored(page);
+    assert.deepEqual(st.cards, ['Regalia']);
+    assert.equal(st.entries[0].paidWith, 'Regalia');
+    await page.goto(server.url + '#/day/2026-12-10');
+    assert.equal(await tid(page, 'row-card').innerText(), 'Regalia');
+    await context.close();
+  });
+
+  test('Settings: Remove is disabled while Rs 2,000 is due; after paying it removes the card', async () => {
+    const entries = [e('a1', 'spend', 'Food', 200000, '2026-12-10', { paidWith: 'HDFC' })];
+    let { context, page } = await open('#/settings', { cards: ['HDFC'], entries });
+    const item = cardItem(page, 'HDFC');
+    assert.ok(await item.getByTestId('card-remove').isDisabled());
+    assert.equal(await item.getByTestId('card-due-note').innerText(), '₹2,000 still due');
+    await context.close();
+    ({ context, page } = await open('#/settings', { cards: ['HDFC'], entries: [...entries, e('a2', 'cardbill', 'HDFC', 200000, '2026-12-11')] }));
+    const paid = cardItem(page, 'HDFC');
+    assert.ok(await paid.getByTestId('card-remove').isEnabled());
+    assert.equal(await paid.getByTestId('card-due-note').count(), 0);
+    page.once('dialog', (d) => d.accept());
+    await paid.getByTestId('card-remove').click();
+    assert.equal(await page.locator('[data-testid=cards-settings] .card-item').count(), 0);
+    const st = await stored(page);
+    assert.deepEqual(st.cards, []);
+    assert.equal(st.entries.length, 2);
+    await context.close();
+  });
+
+  test('Settings: a card with a bill in a later month still blocks Remove (all-time due)', async () => {
+    const entries = [e('a1', 'spend', 'Food', 200000, '2031-05-10', { paidWith: 'HDFC' })];
+    const { context, page } = await open('#/settings', { cards: ['HDFC'], entries });
+    assert.ok(await cardItem(page, 'HDFC').getByTestId('card-remove').isDisabled());
+    await context.close();
+  });
+
+  test('Settings: a credit balance (overpaid) blocks Remove and shows a credit note', async () => {
+    const entries = [e('a1', 'cardbill', 'HDFC', 50000, '2026-12-11')];
+    const { context, page } = await open('#/settings', { cards: ['HDFC'], entries });
+    const item = cardItem(page, 'HDFC');
+    assert.ok(await item.getByTestId('card-remove').isDisabled());
+    assert.equal(await item.getByTestId('card-due-note').innerText(), '₹500 credit');
+    assert.ok(!(await item.innerText()).includes('NaN'));
+    await context.close();
+  });
+
+  test('Settings: import preview lists new cards and a Card bills total', async () => {
+    const { context, page } = await open('#/settings', { cards: ['HDFC'] });
+    const csv = 'date,kind,category,amount,avoidable,note,paidWith\n2026-12-05,cardbill,HDFC,1500,,,\n2026-12-06,spend,Food,300,,,Amex\n';
+    await tid(page, 'import-text').fill(csv);
+    await page.locator('[data-action=preview]').click();
+    const text = await tid(page, 'import-preview').innerText();
+    assert.match(text, /Card bills ₹1,500/);
+    assert.match(text, /New cards: Amex/);
+    assert.ok(!text.includes('NaN'), text);
+    await context.close();
+  });
+
+  test('Settings: hostile card name is text in the Settings list and the alert', async () => {
+    const evil = '<img src=x onerror=window.__x=1>';
+    const { context, page } = await open('#/settings', { cards: [] });
+    await tid(page, 'card-add').fill(evil);
+    await tid(page, 'card-add-button').click();
+    assert.equal(await cardItem(page, evil).locator('.cat-name').innerText(), evil);
+    assert.equal(await page.locator('#app img').count(), 0);
+    assert.equal(await page.evaluate(() => window.__x), undefined);
+    await context.close();
+  });
+
+  test('upgrade: version 2 data keeps totals, shows Credit cards with none, saves as version 3', async () => {
+    const v2 = {
+      version: 2,
+      entries: [
+        e('u1', 'earning', 'Salary', 5000000, '2026-12-01'),
+        e('u2', 'spend', 'Food', 120000, '2026-12-05'),
+        e('u3', 'saving', 'General savings', 500000, '2026-12-07'),
+      ],
+      categories: cats(),
+      khairatExempt: ['Refund'],
+      fundTargets: { 'General savings': 1000000 },
+    };
+    const before = JSON.stringify(v2.entries);
+    const context = await browser.newContext({ ...devices['iPhone 13'], timezoneId: 'Asia/Kolkata' });
+    await context.addInitScript(([state]) => {
+      if (!localStorage.getItem('expenses.v1')) localStorage.setItem('expenses.v1', JSON.stringify(state));
+    }, [v2]);
+    const page = await context.newPage();
+    await page.goto(server.url + '#/month/2026-12');
+    assert.equal(await tid(page, 'total-spent').innerText(), '₹1,200');
+    assert.equal(await tid(page, 'total-free').innerText(), '₹43,300');
+    assert.equal(await tid(page, 'cards-card').count(), 0);
+    await page.goto(server.url + '#/settings');
+    assert.ok(await tid(page, 'cards-settings').getByRole('heading', { name: 'Credit cards' }).isVisible());
+    assert.equal(await page.locator('[data-testid=cards-settings] .card-item').count(), 0);
+    await tid(page, 'card-add').fill('HDFC');
+    await tid(page, 'card-add-button').click();
+    const st = await stored(page);
+    assert.equal(st.version, 3);
+    assert.deepEqual(st.cards, ['HDFC']);
+    assert.equal(JSON.stringify(st.entries), before);
+    assert.deepEqual(st.fundTargets, { 'General savings': 1000000 });
+    await context.close();
+  });
+
+  test('tap-target sweep covers the Credit cards rows and add form', async () => {
+    const entries = [e('a1', 'spend', 'Food', 200000, '2026-12-10', { paidWith: 'HDFC' })];
+    const { context, page } = await open('#/settings', { cards: ['HDFC', 'Amex'], entries });
+    const bad = await page.evaluate(() => {
+      const out = [];
+      for (const el of document.querySelectorAll('[data-testid=cards-settings] :is(a, button, label, input)')) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        if (el.matches('input') && parseFloat(getComputedStyle(el).fontSize) < 16) out.push(`font ${el.tagName}`);
+        if (r.height < 43.5) out.push(`${el.tagName} ${(el.textContent || '').trim().slice(0, 20)} ${r.width}x${r.height}`);
+      }
+      return out;
+    });
+    assert.deepEqual(bad, []);
+    assert.ok(await page.locator('[data-testid=cards-settings] .card-item').count() === 2);
+    await context.close();
+  });
+
+  test('screenshots: Settings Credit cards, light and dark', async () => {
+    const entries = [e('a1', 'spend', 'Food', 200000, '2026-12-10', { paidWith: 'HDFC' })];
+    for (const scheme of ['light', 'dark']) {
+      const { context, page } = await open('#/settings', { cards: ['HDFC', 'Amex'], entries, colorScheme: scheme });
+      await tid(page, 'cards-settings').scrollIntoViewIfNeeded();
+      await tid(page, 'cards-settings').evaluate((n) => n.scrollIntoView({ block: 'start' }));
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: `test-results/settings-cards-${scheme}.png` });
+      await context.close();
+    }
+  });
+
   test('screenshots', async () => {
     for (const scheme of ['light', 'dark']) {
       let { context, page } = await open('#/add?date=2026-12-10', { colorScheme: scheme });

@@ -67,7 +67,8 @@ export function loadState(storage) {
   const cards = [];
   if (Array.isArray(parsed.cards)) {
     for (const c of parsed.cards) {
-      if (typeof c === 'string' && c.trim() !== '' && !hasName(cards, c)) cards.push(c);
+      const t = typeof c === 'string' ? c.trim() : '';
+      if (t !== '' && !hasName(cards, t)) cards.push(t);
     }
   }
   return { ...parsed, version: 3, cards, entries, categories, khairatExempt, fundTargets };
@@ -251,6 +252,7 @@ export function setKhairatExempt(state, name, exempt) {
 function cleanCardName(name) {
   const n = typeof name === 'string' ? name.trim() : '';
   if (!n) throw new Error('Enter a card name.');
+  if (n.toLowerCase() === 'account') throw new Error('That name is reserved.');
   return n;
 }
 
