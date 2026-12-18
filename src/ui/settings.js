@@ -275,9 +275,9 @@ export function render(root, { state, commit, params }) {
     cardSlot.innerHTML = `<ul class="cat-list">
       ${current.cards.map((name) => {
         const due = dues.get(name) || 0;
-        const note = due > 0 ? `${formatINR(due)} still due` : due < 0 ? `${formatINR(-due)} credit` : '';
+        const note = due > 0 ? `${formatINR(due)} still due` : due < 0 ? `Credit ${formatINR(-due)}` : '';
         return `<li class="cat-item card-item" data-name="${escapeHtml(name)}">
-          <span class="cat-name">${escapeHtml(name)}${note ? ` <span class="card-due-note" data-testid="card-due-note">${escapeHtml(note)}</span>` : ''}</span>
+          <span class="cat-name">${escapeHtml(name)}${note ? ` <span class="card-due-note${due < 0 ? ' credit' : ''}" data-testid="card-due-note">${escapeHtml(note)}</span>` : ''}</span>
           <button type="button" class="link" data-action="rename" data-testid="card-rename">Rename</button>
           <button type="button" class="link danger-text" data-action="remove" data-testid="card-remove"${due !== 0 ? ' disabled' : ''}>Remove</button>
         </li>`;

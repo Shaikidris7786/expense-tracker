@@ -3,6 +3,7 @@ import { isValidISODate } from './dates.js';
 export const STORAGE_KEY = 'expenses.v1';
 export const BACKUP_KEY = 'expenses.corrupt-backup';
 export const V1_BACKUP_KEY = 'expenses.v1-backup';
+export const V2_BACKUP_KEY = 'expenses.v2-backup';
 export const KINDS = ['earning', 'spend', 'investment', 'saving', 'khairat', 'cardbill'];
 // Kinds that have a category list. A card bill's "category" is a card name, so it has none and no fallback.
 const CATEGORY_KINDS = KINDS.filter((k) => k !== 'cardbill');
@@ -45,6 +46,9 @@ export function loadState(storage) {
   if (entries.length !== rawEntries.length && storage.getItem(BACKUP_KEY) === null) storage.setItem(BACKUP_KEY, raw); // throws on failure: dropped entries must be kept somewhere before any save
   const upgrading = !(typeof parsed.version === 'number' && parsed.version >= 2);
   if (upgrading && storage.getItem(V1_BACKUP_KEY) === null) safeBackup(storage, V1_BACKUP_KEY, raw);
+  // v2 data has no cards yet; keep the pre-v3 original once (v1-backup holds an older copy, so it can't be reused).
+  const fromV2 = !upgrading && parsed.version < 3;
+  if (fromV2 && storage.getItem(V2_BACKUP_KEY) === null) safeBackup(storage, V2_BACKUP_KEY, raw);
   const categories = {};
   for (const kind of CATEGORY_KINDS) {
     const list = Array.isArray(cats[kind]) ? cats[kind].filter((c) => typeof c === 'string') : defaults[kind];
@@ -74,7 +78,7 @@ export function loadState(storage) {
   return { ...parsed, version: 3, cards, entries, categories, khairatExempt, fundTargets };
 }
 
-// Only for the v1 upgrade copy: the upgraded state keeps every entry, so a failed copy (e.g. quota) loses nothing.
+// Only for the v1/v2 upgrade copies: the upgraded state keeps every entry, so a failed copy (e.g. quota) loses nothing.
 function safeBackup(storage, key, raw) {
   try {
     storage.setItem(key, raw);

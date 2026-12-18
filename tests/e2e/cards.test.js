@@ -113,6 +113,22 @@ describe('entry form: payment mode and card bill', () => {
     await context.close();
   });
 
+  test('editing a card spend with no cards left still shows Paid with, and can switch to Account', async () => {
+    const entries = [e('a1', 'spend', 'Food', 60000, '2026-12-10', { paidWith: 'Old' })];
+    const { context, page } = await open('#/edit/a1?from=day', { entries, cards: [] });
+    assert.ok(await tid(page, 'form-paidwith').isVisible());
+    assert.ok(await tid(page, 'paidwith-0').isChecked());
+    assert.equal(await page.locator('label:has([data-testid=paidwith-0])').innerText(), 'Old');
+    await page.locator('label:has([data-testid=paidwith-account])').click();
+    assert.ok(await tid(page, 'form-paidwith').isVisible());
+    await page.locator('label:has([data-testid=paidwith-0])').waitFor();
+    await tid(page, 'form-save').click();
+    await page.waitForURL(/#\/day\//);
+    const en = (await stored(page)).entries[0];
+    assert.ok(!('paidWith' in en) || !en.paidWith);
+    await context.close();
+  });
+
   test('a removed card stays as an extra pill when editing', async () => {
     const entries = [e('a1', 'spend', 'Food', 60000, '2026-12-10', { paidWith: 'Old' })];
     const { context, page } = await open('#/edit/a1', { entries });
@@ -412,7 +428,8 @@ describe('entry form: payment mode and card bill', () => {
     const { context, page } = await open('#/settings', { cards: ['HDFC'], entries });
     const item = cardItem(page, 'HDFC');
     assert.ok(await item.getByTestId('card-remove').isDisabled());
-    assert.equal(await item.getByTestId('card-due-note').innerText(), '₹500 credit');
+    assert.equal(await item.getByTestId('card-due-note').innerText(), 'Credit ₹500');
+    assert.ok(await item.getByTestId('card-due-note').evaluate((n) => n.classList.contains('credit')));
     assert.ok(!(await item.innerText()).includes('NaN'));
     await context.close();
   });
@@ -472,6 +489,8 @@ describe('entry form: payment mode and card bill', () => {
     assert.deepEqual(st.cards, ['HDFC']);
     assert.equal(JSON.stringify(st.entries), before);
     assert.deepEqual(st.fundTargets, { 'General savings': 1000000 });
+    const backup = await page.evaluate(() => localStorage.getItem('expenses.v2-backup'));
+    assert.equal(JSON.parse(backup).version, 2);
     await context.close();
   });
 

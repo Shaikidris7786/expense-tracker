@@ -130,3 +130,27 @@ test('saving and khairat categories unknown to the state are new and added by ap
   assert.ok(next.categories.khairat.includes('Charity'));
   assert.deepEqual(next.entries.map((e) => [e.kind, e.category]), [['saving', 'Emergency'], ['khairat', 'Charity']]);
 });
+
+test('a cardbill row named "account" in any case, after trimming, is an error row', () => {
+  const plan = planImport(defaultState(), csv('2026-12-05,cardbill, ACCOUNT ,500,no,,', '2026-12-05,cardbill,Account,500,no,,'));
+  assert.equal(plan.rows.length, 0);
+  assert.deepEqual(plan.newCards, []);
+  assert.equal(plan.errors.length, 2);
+  for (const err of plan.errors) assert.equal(err.reason, '"Account" is reserved and can\'t be a card name');
+});
+
+test('duplicate rows add no cards unless includeDuplicates is on', () => {
+  const state = {
+    ...defaultState(),
+    entries: [{ id: 'x1', date: '2026-12-01', kind: 'spend', category: 'Food', amount: 1000, note: '', avoidable: false, createdAt: 1, paidWith: 'Old' }],
+  };
+  const plan = planImport(state, csv('2026-12-01,spend,Food,10,no,,Old'));
+  assert.equal(plan.duplicates.length, 1);
+  assert.deepEqual(plan.newCards, []);
+  const off = applyImport(state, plan, { includeDuplicates: false });
+  assert.deepEqual(off.cards, []);
+  assert.equal(off.entries.length, 1);
+  const on = applyImport(state, plan, { includeDuplicates: true });
+  assert.deepEqual(on.cards, ['Old']);
+  assert.equal(on.entries.length, 2);
+});

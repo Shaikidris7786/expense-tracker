@@ -19,7 +19,8 @@ export function render(root, { state, params, commit }) {
   const cards = state.cards || [];
   if (!entry && kind === 'cardbill' && typeof params.card === 'string' && cards.includes(params.card)) category = params.card;
   const amountValue = entry ? amountText(entry.amount) : (Number.isSafeInteger(params.amount) && params.amount > 0 ? amountText(params.amount) : '');
-  let paidWith = entry && entry.kind === 'spend' && entry.paidWith ? entry.paidWith : '';
+  const storedCard = entry && entry.kind === 'spend' && entry.paidWith ? entry.paidWith : '';
+  let paidWith = storedCard;
   const origin = (d) => (params.from === 'day' ? `#/day/${d}` : `#/month/${monthOf(d)}`);
   // Leave the form for good: replace it in history so Back skips the stale form.
   const leave = (d) => location.replace(origin(d));
@@ -73,10 +74,12 @@ export function render(root, { state, params, commit }) {
   const noCards = form.querySelector('[data-testid=form-no-cards]');
   const saveBtn = form.querySelector('[data-testid=form-save]');
   function drawPaidWith() {
-    const show = kind === 'spend' && cards.length > 0;
+    // An edited card spend keeps the row even with no cards left, so it can be switched to Account.
+    const show = kind === 'spend' && (cards.length > 0 || storedCard !== '');
     paidBox.hidden = !show;
     if (!show) { paidChips.innerHTML = ''; return; }
-    const names = paidWith && !cards.includes(paidWith) ? [...cards, paidWith] : cards;
+    const extra = [paidWith, storedCard].find((c) => c && !cards.includes(c));
+    const names = extra ? [...cards, extra] : cards;
     const pill = (id, value, label, on) => `<label class="chip"><input type="radio" name="paidwith" value="${escapeHtml(value)}" data-testid="${id}"${on ? ' checked' : ''}><span>${escapeHtml(label)}</span></label>`;
     paidChips.innerHTML = pill('paidwith-account', '', 'Account', paidWith === '')
       + names.map((n, i) => pill(`paidwith-${i}`, n, n, n === paidWith)).join('');

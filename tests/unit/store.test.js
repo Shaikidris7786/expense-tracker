@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   STORAGE_KEY, BACKUP_KEY, KINDS, FALLBACK, defaultState, loadState, saveState,
   addEntry, updateEntry, deleteEntry, addCategory, renameCategory, deleteCategory,
-  setFundTarget, setKhairatExempt, V1_BACKUP_KEY,
+  setFundTarget, setKhairatExempt, V1_BACKUP_KEY, V2_BACKUP_KEY,
   categoriesFor, addCard, renameCard, deleteCard,
 } from '../../src/store.js';
 
@@ -426,6 +426,31 @@ test('v2 data loads as v3 with cards [] and entries unchanged', () => {
   assert.deepEqual(st.cards, []);
   assert.deepEqual(st.entries, entries);
   assert.ok(!(V1_BACKUP_KEY in s.data));
+  assert.ok(V2_BACKUP_KEY in s.data);
+});
+
+const v2Raw = () => JSON.stringify({ version: 2, entries: [], categories: defaultState().categories, khairatExempt: [], fundTargets: {} });
+
+test('v2 upgrade backs up the raw v2 string to expenses.v2-backup, leaving the v1 backup alone', () => {
+  const raw = v2Raw();
+  const s = fakeStorage({ [STORAGE_KEY]: raw, [V1_BACKUP_KEY]: 'old v1' });
+  loadState(s);
+  assert.equal(V2_BACKUP_KEY, 'expenses.v2-backup');
+  assert.equal(s.data[V2_BACKUP_KEY], raw);
+  assert.equal(s.data[V1_BACKUP_KEY], 'old v1');
+  assert.equal(s.data[STORAGE_KEY], raw);
+});
+
+test('a second load never overwrites an existing v2 backup', () => {
+  const s = fakeStorage({ [STORAGE_KEY]: v2Raw(), [V2_BACKUP_KEY]: 'keep me' });
+  loadState(s);
+  assert.equal(s.data[V2_BACKUP_KEY], 'keep me');
+});
+
+test('v3 data writes no v2 backup', () => {
+  const s = fakeStorage({ [STORAGE_KEY]: JSON.stringify(defaultState()) });
+  loadState(s);
+  assert.ok(!(V2_BACKUP_KEY in s.data));
 });
 
 test('loadState keeps unique non-empty string cards only, and creates no cardbill categories', () => {
