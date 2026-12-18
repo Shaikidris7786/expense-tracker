@@ -96,7 +96,7 @@ export function render(root, { state, params, commit }) {
     chips.innerHTML = shown.map((c) =>
       `<label class="chip"><input type="radio" name="category" value="${escapeHtml(c)}"${c === category ? ' checked' : ''}><span>${escapeHtml(c)}</span></label>`).join('');
     sw.hidden = kind !== 'spend';
-    const blocked = kind === 'cardbill' && cards.length === 0;
+    const blocked = kind === 'cardbill' && shown.length === 0;
     noCards.hidden = !blocked;
     saveBtn.disabled = blocked;
     drawPaidWith();
@@ -115,6 +115,9 @@ export function render(root, { state, params, commit }) {
     if (ev.target.name === 'category') { category = ev.target.value; drawHint(); }
     if (ev.target.name === 'kind') {
       kind = ev.target.value;
+      if (entry && kind === entry.kind) category = entry.category;
+      else if (kind === 'cardbill' && typeof params.card === 'string' && cards.includes(params.card)) category = params.card;
+      else category = null;
       drawKind();
     }
   });

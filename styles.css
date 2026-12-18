@@ -112,6 +112,7 @@ a { color: inherit; text-decoration: none; }
 .error[hidden] { display: none; }
 button.primary { font: inherit; font-weight: 600; min-height: 50px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; }
 
+button.primary:disabled { opacity: .4; cursor: default; }
 .primary-link { display: flex; align-items: center; justify-content: center; min-height: 50px; margin-top: 12px; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; }
 button.danger { font: inherit; font-weight: 600; min-height: 50px; border: 0; border-radius: 12px; background: transparent; color: #ff3b30; }
 .pad { padding: 14px; }

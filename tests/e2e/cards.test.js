@@ -140,6 +140,7 @@ describe('entry form: payment mode and card bill', () => {
     await kindLabel(page, 'cardbill').click();
     assert.equal(await tid(page, 'form-no-cards').innerText(), 'Add a card in Settings first');
     assert.ok(await tid(page, 'form-save').isDisabled());
+    assert.ok(Number(await tid(page, 'form-save').evaluate((b) => getComputedStyle(b).opacity)) < 1);
     await kindLabel(page, 'spend').click();
     assert.ok(await tid(page, 'form-save').isEnabled());
     assert.ok(await tid(page, 'form-no-cards').isHidden());
@@ -159,6 +160,38 @@ describe('entry form: payment mode and card bill', () => {
     for (const [scheme, hex] of [['light', 'rgb(88, 86, 214)'], ['dark', 'rgb(125, 122, 255)']]) {
       const { context, page } = await open('#/add?kind=cardbill&date=2026-12-10', { colorScheme: scheme });
       assert.equal(await page.locator('label:has([data-testid=form-kind-cardbill]) span').evaluate((s) => getComputedStyle(s).color), hex);
+      await context.close();
+    }
+  });
+
+  test('hostile card name renders as text in chips and pills, no img in form', async () => {
+    const evil = '<img src=x onerror=window.__x=1>';
+    const { context, page } = await open('#/add?date=2026-12-10', { cards: [evil] });
+    assert.equal(await page.locator('[data-testid=form-paidwith] .chip').nth(1).innerText(), evil);
+    await kindLabel(page, 'cardbill').click();
+    assert.deepEqual(await page.locator('[data-testid=form-category] .chip').allInnerTexts(), [evil]);
+    assert.equal(await page.locator('form img').count(), 0);
+    assert.equal(await page.evaluate(() => window.__x), undefined);
+    await context.close();
+  });
+
+  test('switching to Card bill picks the first card even when one shares the spend category name', async () => {
+    const { context, page } = await open('#/add?date=2026-12-10', { cards: ['HDFC', 'Food'] });
+    await page.getByTestId('form-category').getByText('Food', { exact: true }).click();
+    await kindLabel(page, 'cardbill').click();
+    assert.ok(await page.locator('[data-testid=form-category] input:checked').evaluate((i) => i.value === 'HDFC'));
+    await context.close();
+  });
+
+  test('editing a card bill whose card was removed keeps Save enabled and the category', async () => {
+    for (const cards of [['Amex'], []]) {
+      const entries = [e('a1', 'cardbill', 'Gone', 10000, '2026-12-10')];
+      const { context, page } = await open('#/edit/a1?from=day', { entries, cards });
+      assert.ok(await tid(page, 'form-save').isEnabled());
+      assert.ok(await page.locator('[data-testid=form-category] input:checked').evaluate((i) => i.value === 'Gone'));
+      await tid(page, 'form-save').click();
+      await page.waitForFunction(() => location.hash === '#/day/2026-12-10');
+      assert.equal((await stored(page)).entries[0].category, 'Gone');
       await context.close();
     }
   });
