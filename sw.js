@@ -18,6 +18,7 @@ const ASSETS = [
   './src/store.js',
   './src/summary.js',
   './src/ui/app.js',
+  './src/ui/cards.js',
   './src/ui/day.js',
   './src/ui/entry-form.js',
   './src/ui/entry-row.js',

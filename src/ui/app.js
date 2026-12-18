@@ -5,6 +5,7 @@ import * as entryForm from './entry-form.js';
 import * as day from './day.js';
 import * as settings from './settings.js';
 import * as khairat from './khairat.js';
+import * as cards from './cards.js';
 
 let state = null;
 let root = null;
@@ -59,6 +60,7 @@ const routes = {
     },
   },
   khairat: { view: khairat, params: () => ({ back: lastMonthHash, ym: monthOf(todayISO()) }) },
+  cards: { view: cards, params: (rest, q) => ({ month: MONTH_RE.test(q.get('month') || '') ? q.get('month') : monthOf(todayISO()) }) },
   settings: { view: settings, params: () => ({ back: lastMonthHash }) },
 };
 

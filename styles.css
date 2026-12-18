@@ -164,3 +164,13 @@ a.khairat-card { display: block; color: var(--text); text-decoration: none; padd
 .fund-item .cat-name { flex: 1 1 100%; }
 .fund-item .fund-target { flex: 1; min-width: 0; width: auto; }
 .fund-target { font: inherit; font-size: 17px; color: var(--text); background: var(--bg); border: 0; border-radius: 10px; padding: 10px 12px; min-height: 44px; }
+
+.tiles.single { grid-template-columns: 1fr; }
+.primary-link.spaced { margin-bottom: 12px; }
+a.cards-card { display: block; color: var(--text); text-decoration: none; padding-top: 10px; padding-bottom: 10px; }
+.credit { color: var(--green); }
+.card-row { padding-top: 6px; padding-bottom: 6px; }
+.card-row .card-name { font-weight: 600; overflow-wrap: anywhere; }
+.card-row .card-pay { display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 6px 0; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 600; }
+.card-row .kv > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.inline-link { color: var(--accent); }

@@ -196,6 +196,134 @@ describe('entry form: payment mode and card bill', () => {
     }
   });
 
+
+  // --- Task 5: month Cards card and #/cards screen ---
+  const dueFixture = () => [
+    e('b1', 'earning', 'Salary', 8000000, '2026-12-01'),
+    e('b2', 'spend', 'Food', 600000, '2026-12-05', { paidWith: 'HDFC' }),
+    e('b3', 'cardbill', 'HDFC', 400000, '2026-12-20'),
+    e('b4', 'investment', 'Other', 1000000, '2026-12-21'),
+  ];
+
+  test('month card shows card spends, due and Free; links to the Cards screen', async () => {
+    const { context, page } = await open('#/month/2026-12', { cards: ['HDFC'], entries: dueFixture() });
+    assert.equal(await tid(page, 'cards-month-spent').innerText(), '₹6,000');
+    assert.match(await tid(page, 'cards-total-due').innerText(), /Due ₹2,000/);
+    assert.equal(await tid(page, 'total-free').innerText(), '₹65,200');
+    assert.equal(await tid(page, 'cards-card').getAttribute('href'), '#/cards?month=2026-12');
+    await tid(page, 'cards-card').click();
+    await tid(page, 'cards-title').waitFor();
+    assert.equal(await tid(page, 'cards-title').innerText(), 'Cards');
+    await context.close();
+  });
+
+  test('month card is hidden with no cards and no card entries', async () => {
+    const { context, page } = await open('#/month/2026-12', { cards: [], entries: [e('b1', 'spend', 'Food', 100, '2026-12-05')] });
+    assert.equal(await tid(page, 'cards-card').count(), 0);
+    await context.close();
+  });
+
+  test('Cards screen shows the HDFC row and Pay bill opens the form prefilled', async () => {
+    const { context, page } = await open('#/cards?month=2026-12', { cards: ['HDFC'], entries: dueFixture() });
+    const row = page.locator('[data-testid=card-row][data-card=HDFC]');
+    assert.match(await row.getByTestId('card-due').innerText(), /Due ₹2,000/);
+    assert.match(await row.getByTestId('card-month-spent').innerText(), /₹6,000/);
+    assert.match(await tid(page, 'cards-total').innerText(), /₹2,000/);
+    assert.equal(await tid(page, 'cards-empty').count(), 0);
+    assert.equal(await tid(page, 'back-link').getAttribute('href'), '#/month/2026-12');
+    await row.getByTestId('card-pay').click();
+    await tid(page, 'form-kind-cardbill').waitFor({ state: 'attached' });
+    assert.ok(await tid(page, 'form-kind-cardbill').isChecked());
+    assert.ok(await page.locator('[data-testid=form-category] input:checked').evaluate((i) => i.value === 'HDFC'));
+    assert.equal(await tid(page, 'form-amount').inputValue(), '2000');
+    await context.close();
+  });
+
+  test('a later bill makes the month card show Credit in green', async () => {
+    const entries = [...dueFixture(), e('b5', 'cardbill', 'HDFC', 300000, '2027-01-05')];
+    const { context, page } = await open('#/month/2027-01', { cards: ['HDFC'], entries });
+    const due = tid(page, 'cards-total-due');
+    assert.match(await due.innerText(), /Credit ₹1,000/);
+    assert.equal(await due.evaluate((n) => getComputedStyle(n).color), 'rgb(26, 143, 60)');
+    await context.close();
+  });
+
+  test('a removed card with entries is listed as removed with no Pay bill', async () => {
+    const entries = [e('b1', 'spend', 'Food', 50000, '2026-12-05', { paidWith: 'Old' })];
+    const { context, page } = await open('#/cards?month=2026-12', { cards: ['HDFC'], entries });
+    const row = page.locator('[data-testid=card-row][data-card=Old]');
+    assert.match(await row.innerText(), /Old \(removed\)/);
+    assert.equal(await row.getByTestId('card-pay').count(), 0);
+    assert.equal(await page.locator('[data-testid=card-row][data-card=HDFC]').getByTestId('card-pay').count(), 0, 'no pay link when due is 0');
+    await context.close();
+  });
+
+  test('Cards screen empty state links to Settings', async () => {
+    const { context, page } = await open('#/cards', { cards: [] });
+    assert.equal(await tid(page, 'cards-empty').innerText(), 'No cards yet. Add one in Settings.');
+    assert.equal(await tid(page, 'cards-empty').locator('a').getAttribute('href'), '#/settings');
+    await context.close();
+  });
+
+  test('#/cards?month=constructor falls back to the current month', async () => {
+    const { context, page } = await open('#/cards?month=constructor', { cards: ['HDFC'] });
+    const ym = await page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
+    assert.equal(await tid(page, 'back-link').getAttribute('href'), `#/month/${ym}`);
+    await context.close();
+  });
+
+  test('hostile card name renders as text on Settings, pills, row tag, Cards screen and month card', async () => {
+    const evil = '<img src=x onerror=window.__x=1>';
+    const entries = [e('b1', 'spend', 'Food', 50000, '2026-12-05', { paidWith: evil })];
+    for (const hash of ['#/settings', '#/add?date=2026-12-10', '#/day/2026-12-05', '#/cards?month=2026-12', '#/month/2026-12']) {
+      const { context, page } = await open(hash, { cards: [evil], entries });
+      await page.waitForTimeout(150);
+      assert.equal(await page.locator('#app img').count(), 0, hash);
+      assert.equal(await page.evaluate(() => window.__x), undefined, hash);
+      await context.close();
+    }
+    const { context, page } = await open('#/cards?month=2026-12', { cards: [evil], entries });
+    assert.equal(await page.locator('[data-testid=card-row]').first().getAttribute('data-card'), evil);
+    assert.ok((await tid(page, 'card-pay').getAttribute('href')).includes(encodeURIComponent(evil)));
+    await context.close();
+  });
+
+  test('Khairat screen: Give button has a gap above the next card; Balance tile is full width', async () => {
+    const entries = [e('k1', 'earning', 'Salary', 8000000, '2026-12-01')];
+    const { context, page } = await open('#/khairat', { entries });
+    const btn = await tid(page, 'khairat-give').boundingBox();
+    const next = await page.locator('[data-testid=khairat-month]').first().boundingBox();
+    assert.ok(next.y - (btn.y + btn.height) >= 12, `gap ${next.y - (btn.y + btn.height)}`);
+    const tile = await page.locator('.khairat-total-tile').boundingBox();
+    const screen = await page.locator('.screen').boundingBox();
+    assert.ok(tile.width >= (screen.width - 32) * 0.9, `tile ${tile.width} of ${screen.width - 32}`);
+    await context.close();
+  });
+
+  test('Cards screen: full-width total tile and gaps between rows', async () => {
+    const { context, page } = await open('#/cards?month=2026-12', { cards: ['HDFC', 'Amex'], entries: dueFixture() });
+    const tile = await page.locator('.cards-total-tile').boundingBox();
+    const screen = await page.locator('.screen').boundingBox();
+    assert.ok(tile.width >= (screen.width - 32) * 0.9, `tile ${tile.width}`);
+    const rows = page.locator('[data-testid=card-row]');
+    const a = await rows.nth(0).boundingBox();
+    const b = await rows.nth(1).boundingBox();
+    assert.ok(b.y - (a.y + a.height) >= 12);
+    assert.ok(a.y - (tile.y + tile.height) >= 8);
+    await context.close();
+  });
+
+  test('screenshots: month card, Cards screen, Khairat', async () => {
+    for (const scheme of ['light', 'dark']) {
+      for (const [name, hash, cards] of [['month-cards', '#/month/2026-12', ['HDFC', 'Amex']], ['cards-screen', '#/cards?month=2026-12', ['HDFC', 'Amex']], ['khairat-fixed', '#/khairat', ['HDFC']]]) {
+        const { context, page } = await open(hash, { cards, entries: dueFixture(), colorScheme: scheme });
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: `test-results/${name}-${scheme}.png` });
+        await context.close();
+      }
+    }
+  });
+
   test('screenshots', async () => {
     for (const scheme of ['light', 'dark']) {
       let { context, page } = await open('#/add?date=2026-12-10', { colorScheme: scheme });
